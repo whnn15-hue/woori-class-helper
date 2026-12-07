@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>판서·확대</title>
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body class="mode-zoom">
+  <canvas id="bg"></canvas>
+  <canvas id="ink"></canvas>
+  <canvas id="live"></canvas>
+
+  <div class="zoom-hud" id="zoomHud">
+    <b id="zoomLevel">2.0배</b>
+    <span>휠: 배율 조절</span><span><kbd>D</kbd> 이 화면에 판서</span><span><kbd>Esc</kbd>·오른쪽 클릭: 끝내기</span>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <div class="grp tools">
+      <button data-tool="pen" class="on" title="펜 (1)">✏️<i>펜</i></button>
+      <button data-tool="hl" title="형광펜 (2)">🖍️<i>형광펜</i></button>
+      <button data-tool="line" title="직선 (3)"><svg viewBox="0 0 24 24"><path d="M4 20L20 4" /></svg><i>직선</i></button>
+      <button data-tool="arrow" title="화살표 (4)"><svg viewBox="0 0 24 24"><path d="M4 20L19 5M10 5h9v9" /></svg><i>화살표</i></button>
+      <button data-tool="rect" title="네모 (5)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" /></svg><i>네모</i></button>
+      <button data-tool="ellipse" title="동그라미 (6)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="6.5" /></svg><i>동그라미</i></button>
+      <button data-tool="eraser" title="지우개 (7)">🧽<i>지우개</i></button>
+    </div>
+    <div class="sep"></div>
+    <div class="grp colors" id="colors"></div>
+    <div class="sep"></div>
+    <div class="grp widths" id="widths">
+      <button data-w="0" title="가늘게"><span style="width:4px;height:4px"></span></button>
+      <button data-w="1" class="on" title="보통"><span style="width:8px;height:8px"></span></button>
+      <button data-w="2" title="굵게"><span style="width:14px;height:14px"></span></button>
+    </div>
+    <div class="sep"></div>
+    <div class="grp bgs">
+      <button data-bg="screen" class="on" title="멈춘 화면 위에 쓰기">🖥️<i>화면</i></button>
+      <button data-bg="white" title="흰 화면">⬜<i>흰 화면</i></button>
+      <button data-bg="board" title="칠판">🟩<i>칠판</i></button>
+    </div>
+    <div class="sep"></div>
+    <div class="grp acts">
+      <button id="undo" title="되돌리기 (Ctrl+Z)">↶<i>되돌리기</i></button>
+      <button id="clear" title="모두 지우기">🗑️<i>모두 지우기</i></button>
+      <button id="save" title="그림으로 저장">💾<i>저장</i></button>
+      <button id="toZoom" title="확대로 바꾸기">🔍<i>확대</i></button>
+      <button id="moveBar" title="도구 막대 위/아래로 옮기기">⇅<i>옮기기</i></button>
+      <button id="close" class="close" title="끝내기 (Esc)">✕<i>끝내기</i></button>
+    </div>
+  </div>
+
+  <div class="msg" id="msg"></div>
+<script src="overlay.js"></script>
+</body>
+</html>

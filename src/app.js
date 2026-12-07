@@ -1,0 +1,926 @@
+// 우리반 도우미 - 화면 동작
+(() => {
+  'use strict';
+
+  const STORE_KEY = 'woori-helper-v1';
+  const DAYS = ['월', '화', '수', '목', '금'];
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const hasApp = !!(window.helper && window.helper.isApp);
+
+  // ---------------- 저장 ----------------
+  function defaultState() {
+    const students = (window.DEFAULT_STUDENTS || []).map((name, i) => ({ id: i + 1, name, absent: false }));
+    return {
+      students,
+      nextId: students.length + 1,
+      seats: { rows: 4, cols: 6, layout: [], fixed: {}, prev: null, pairHistory: [], teacherView: false },
+      pick: { count: 1, picked: [], excludeAbsent: true, noRepeat: false },
+      timer: { total: 300, sound: true },
+      clean: { areas: JSON.parse(JSON.stringify(window.DEFAULT_CLEAN_AREAS || [])), plans: {} }
+    };
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return defaultState();
+      const data = JSON.parse(raw);
+      const base = defaultState();
+      return {
+        ...base,
+        ...data,
+        seats: { ...base.seats, ...(data.seats || {}) },
+        pick: { ...base.pick, ...(data.pick || {}) },
+        timer: { ...base.timer, ...(data.timer || {}) },
+        clean: { ...base.clean, ...(data.clean || {}) }
+      };
+    } catch (e) {
+      return defaultState();
+    }
+  }
+
+  let state = load();
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { toast('저장하지 못했어요: ' + e.message); }
+  }
+
+  // ---------------- 공용 ----------------
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function byId(id) { return state.students.find(s => s.id === id); }
+  function nameOf(id) { const s = byId(id); return s ? s.name : ''; }
+  function esc(str) {
+    return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  function printHTML(html) {
+    let area = $('#printArea');
+    if (!area) {
+      area = document.createElement('div');
+      area.id = 'printArea';
+      document.body.appendChild(area);
+    }
+    area.innerHTML = html;
+    document.body.classList.add('printing');
+    setTimeout(() => {
+      window.print();
+      document.body.classList.remove('printing');
+      area.innerHTML = '';
+    }, 50);
+  }
+  function updateBrand() {
+    $('#brandSub').textContent = `학생 ${state.students.length}명`;
+  }
+
+  // ---------------- 탭 ----------------
+  let currentTab = 'seats';
+  $$('.nav-btn').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab)));
+  function showTab(tab) {
+    currentTab = tab;
+    $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    $$('.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
+    if (tab === 'seats') renderSeats(false);
+    if (tab === 'roster') renderRoster();
+    if (tab === 'clean') renderClean();
+    if (tab === 'pick') renderPickIdle();
+    if (tab === 'board') refreshShortcutStatus();
+  }
+
+  // =====================================================
+  // 자리 바꾸기
+  // =====================================================
+  const seatStage = $('#seatStage');
+  const cardEls = new Map();
+  let seatAnimating = false;
+
+  (function fillSeatSelects() {
+    const rs = $('#seatRows'), cs = $('#seatCols');
+    for (let i = 2; i <= 8; i++) rs.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
+    for (let i = 2; i <= 10; i++) cs.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
+    rs.addEventListener('change', () => resizeSeats(+rs.value, state.seats.cols));
+    cs.addEventListener('change', () => resizeSeats(state.seats.rows, +cs.value));
+  })();
+
+  function seatCount() { return state.seats.rows * state.seats.cols; }
+
+  // 명단 변화에 맞춰 자리표 정리
+  function normalizeSeats() {
+    const S = state.seats;
+    const n = seatCount();
+    const ids = new Set(state.students.map(s => s.id));
+    let layout = (S.layout || []).slice(0, n);
+    while (layout.length < n) layout.push(null);
+    const seen = new Set();
+    layout = layout.map(id => {
+      if (id == null || !ids.has(id) || seen.has(id)) return null;
+      seen.add(id);
+      return id;
+    });
+    // 자리가 없는 학생은 빈자리(앞줄부터)에 넣기
+    const missing = state.students.filter(s => !seen.has(s.id));
+    for (const st of missing) {
+      const idx = layout.indexOf(null);
+      if (idx === -1) break;
+      layout[idx] = st.id;
+    }
+    S.layout = layout;
+    const fixed = {};
+    Object.keys(S.fixed || {}).forEach(k => { if (+k < n) fixed[k] = true; });
+    S.fixed = fixed;
+  }
+
+  function resizeSeats(rows, cols) {
+    const S = state.seats;
+    const old = S.layout.slice();
+    const oldCols = S.cols;
+    const newLayout = new Array(rows * cols).fill(null);
+    // 같은 줄·칸 위치는 그대로 유지
+    old.forEach((id, i) => {
+      const r = Math.floor(i / oldCols), c = i % oldCols;
+      if (r < rows && c < cols) newLayout[r * cols + c] = id;
+    });
+    S.rows = rows; S.cols = cols; S.layout = newLayout; S.fixed = {};
+    normalizeSeats();
+    const unseated = state.students.length - S.layout.filter(x => x != null).length;
+    if (unseated > 0) toast(`자리가 ${unseated}개 모자라요. 줄이나 칸을 늘려 주세요.`);
+    save();
+    renderSeats(false);
+  }
+
+  // 화면에 보이는 위치 (교사 시점이면 뒤집기)
+  function displayRC(i) {
+    const S = state.seats;
+    let r = Math.floor(i / S.cols), c = i % S.cols;
+    if (S.teacherView) { r = S.rows - 1 - r; c = S.cols - 1 - c; }
+    return { r, c };
+  }
+
+  function buildSeatGrid() {
+    const S = state.seats;
+    seatStage.querySelectorAll('.seat-row').forEach(el => el.remove());
+    const cellEls = new Array(seatCount());
+    // 화면 위쪽 줄부터
+    for (let dr = 0; dr < S.rows; dr++) {
+      const row = document.createElement('div');
+      row.className = 'seat-row';
+      let group = null;
+      for (let dc = 0; dc < S.cols; dc++) {
+        if (dc % 2 === 0) {
+          group = document.createElement('div');
+          group.className = 'desk-pair';
+          row.appendChild(group);
+        }
+        // 화면 위치 → 실제 자리 번호
+        let r = dr, c = dc;
+        if (S.teacherView) { r = S.rows - 1 - dr; c = S.cols - 1 - dc; }
+        const idx = r * S.cols + c;
+        const cell = document.createElement('div');
+        cell.className = 'seat-cell';
+        cell.dataset.idx = idx;
+        if (S.fixed[idx]) cell.classList.add('fixed');
+        cell.addEventListener('click', () => toggleFix(idx));
+        group.appendChild(cell);
+        cellEls[idx] = cell;
+      }
+      seatStage.appendChild(row);
+    }
+    return cellEls;
+  }
+
+  function placeCards(cellEls, layout, opts = {}) {
+    const stageRect = seatStage.getBoundingClientRect();
+    const alive = new Set();
+    layout.forEach((id, idx) => {
+      if (id == null) return;
+      alive.add(id);
+      let card = cardEls.get(id);
+      if (!card) {
+        card = document.createElement('div');
+        card.className = 'seat-card';
+        card.addEventListener('click', () => {
+          const i = state.seats.layout.indexOf(id);
+          if (i >= 0) toggleFix(i);
+        });
+        seatStage.appendChild(card);
+        cardEls.set(id, card);
+      }
+      const st = byId(id);
+      card.innerHTML = `<span class="seat-name">${esc(st ? st.name : '')}</span>${state.seats.fixed[idx] ? '<span class="pin">📌</span>' : ''}`;
+      card.classList.toggle('fixed', !!state.seats.fixed[idx]);
+      card.classList.toggle('absent', !!(st && st.absent));
+      const cell = cellEls[idx];
+      const rect = cell.getBoundingClientRect();
+      card.style.width = rect.width + 'px';
+      card.style.height = rect.height + 'px';
+      const x = rect.left - stageRect.left + seatStage.scrollLeft;
+      const y = rect.top - stageRect.top + seatStage.scrollTop;
+      if (opts.delayFn) card.style.transitionDelay = opts.delayFn(idx) + 'ms';
+      else card.style.transitionDelay = '0ms';
+      card.style.transform = `translate(${x}px, ${y}px)`;
+    });
+    // 사라진 학생 카드 지우기
+    for (const [id, el] of cardEls) {
+      if (!alive.has(id)) { el.remove(); cardEls.delete(id); }
+    }
+  }
+
+  function renderSeats(animate) {
+    normalizeSeats();
+    const S = state.seats;
+    $('#seatRows').value = S.rows;
+    $('#seatCols').value = S.cols;
+    $('#seatView').textContent = S.teacherView ? '학생 시점으로 보기' : '교사 시점으로 보기';
+    const label = $('#seatBoardLabel');
+    label.textContent = S.teacherView ? '교 탁 (선생님 자리에서 본 모습)' : '칠 판';
+    label.classList.toggle('bottom', S.teacherView);
+    const cellEls = buildSeatGrid();
+    if (S.teacherView) seatStage.after(label); else seatStage.before(label);
+    seatStage.classList.toggle('no-anim', !animate);
+    placeCards(cellEls, S.layout);
+    if (!animate) {
+      void seatStage.offsetWidth;
+      seatStage.classList.remove('no-anim');
+    }
+    const seated = S.layout.filter(x => x != null).length;
+    const fixedN = Object.keys(S.fixed).length;
+    $('#seatInfo').textContent = `자리 ${seatCount()}개 · 학생 ${state.students.length}명` +
+      (fixedN ? ` · 고정 ${fixedN}자리` : '') +
+      (seated < state.students.length ? ` · ⚠️ 자리 없는 학생 ${state.students.length - seated}명` : '');
+  }
+
+  function toggleFix(idx) {
+    if (seatAnimating) return;
+    const S = state.seats;
+    if (S.fixed[idx]) delete S.fixed[idx];
+    else {
+      if (S.layout[idx] == null) { toast('빈자리는 고정할 수 없어요.'); return; }
+      S.fixed[idx] = true;
+    }
+    save();
+    renderSeats(false);
+  }
+
+  function pairsOf(layout) {
+    const S = state.seats;
+    const pairs = [];
+    for (let r = 0; r < S.rows; r++) {
+      for (let c = 0; c + 1 < S.cols; c += 2) {
+        const a = layout[r * S.cols + c], b = layout[r * S.cols + c + 1];
+        if (a != null && b != null) pairs.push(a < b ? `${a}-${b}` : `${b}-${a}`);
+      }
+    }
+    return pairs;
+  }
+
+  function makeNewLayout() {
+    const S = state.seats;
+    const n = seatCount();
+    const fixedIdx = Object.keys(S.fixed).map(Number).filter(i => S.layout[i] != null);
+    const fixedIds = new Set(fixedIdx.map(i => S.layout[i]));
+    const movers = state.students.map(s => s.id).filter(id => !fixedIds.has(id));
+    // 고정되지 않은 자리, 앞줄부터
+    const freeSeats = [];
+    for (let i = 0; i < n; i++) if (!S.fixed[i] || S.layout[i] == null) freeSeats.push(i);
+    if (movers.length > freeSeats.length) return null;
+    // 남는 자리는 뒤쪽에 두되, 줄 안에서는 무작위로
+    const ordered = freeSeats
+      .map(i => ({ i, r: Math.floor(i / S.cols), k: Math.random() }))
+      .sort((a, b) => a.r - b.r || a.k - b.k)
+      .slice(0, movers.length)
+      .map(o => o.i);
+
+    const recent = new Set((S.pairHistory || []).flat());
+    const before = S.layout.slice();
+    let best = null, bestScore = Infinity;
+    for (let t = 0; t < 400; t++) {
+      const perm = shuffle(movers);
+      const layout = new Array(n).fill(null);
+      fixedIdx.forEach(i => { layout[i] = S.layout[i]; });
+      ordered.forEach((seat, k) => { layout[seat] = perm[k]; });
+      let score = 0;
+      for (const p of pairsOf(layout)) if (recent.has(p)) score += 10;
+      // 같은 자리에 그대로 앉는 것도 피하기
+      layout.forEach((id, i) => { if (id != null && before[i] === id && !S.fixed[i]) score += 1; });
+      if (score < bestScore) { best = layout; bestScore = score; }
+      if (score === 0) break;
+    }
+    return { layout: best, repeats: Math.floor(bestScore / 10) };
+  }
+
+  function shuffleSeats() {
+    if (seatAnimating) return;
+    if (!state.students.length) { toast('학생 명단을 먼저 넣어 주세요.'); return; }
+    const S = state.seats;
+    const result = makeNewLayout();
+    if (!result) { toast('자리가 모자라요. 줄이나 칸을 늘려 주세요.'); return; }
+    seatAnimating = true;
+    $('#seatShuffle').disabled = true;
+
+    const cellEls = Array.from(seatStage.querySelectorAll('.seat-cell'))
+      .reduce((arr, el) => { arr[+el.dataset.idx] = el; return arr; }, []);
+    const stageRect = seatStage.getBoundingClientRect();
+    const cx = stageRect.width / 2, cy = stageRect.height / 2;
+
+    // 1단계: 움직일 학생들이 가운데로 모여 섞이기
+    S.layout.forEach((id, idx) => {
+      if (id == null || S.fixed[idx]) return;
+      const card = cardEls.get(id);
+      if (!card) return;
+      const w = parseFloat(card.style.width) || 100, h = parseFloat(card.style.height) || 50;
+      const jx = (Math.random() - 0.5) * stageRect.width * 0.35;
+      const jy = (Math.random() - 0.5) * stageRect.height * 0.3;
+      card.style.transitionDelay = Math.floor(Math.random() * 180) + 'ms';
+      card.style.transform = `translate(${cx - w / 2 + jx}px, ${cy - h / 2 + jy}px) rotate(${(Math.random() - 0.5) * 30}deg)`;
+      card.classList.add('mixing');
+    });
+
+    setTimeout(() => {
+      // 2단계: 새 자리로 차례차례 이동
+      S.prev = S.layout.slice();
+      S.layout = result.layout;
+      S.pairHistory = [pairsOf(result.layout), ...(S.pairHistory || [])].slice(0, 2);
+      save();
+      const order = shuffle(result.layout.map((_, i) => i));
+      const rank = {};
+      order.forEach((idx, k) => { rank[idx] = k; });
+      cardEls.forEach(el => el.classList.remove('mixing'));
+      placeCards(cellEls, S.layout, { delayFn: idx => (S.fixed[idx] ? 0 : rank[idx] * 70) });
+      const total = state.students.length * 70 + 900;
+      setTimeout(() => {
+        seatAnimating = false;
+        $('#seatShuffle').disabled = false;
+        renderSeats(false);
+        toast(result.repeats ? `지난 짝과 다시 짝이 된 자리가 ${result.repeats}곳 있어요.` : '새 자리가 정해졌어요! 🎉');
+      }, total);
+    }, 1100);
+  }
+
+  $('#seatShuffle').addEventListener('click', shuffleSeats);
+  $('#seatUnfix').addEventListener('click', () => { state.seats.fixed = {}; save(); renderSeats(false); });
+  $('#seatUndo').addEventListener('click', () => {
+    const S = state.seats;
+    if (!S.prev) { toast('되돌릴 이전 자리가 없어요.'); return; }
+    if (S.prev.length !== seatCount()) { toast('줄·칸 수가 바뀌어서 되돌릴 수 없어요.'); return; }
+    const cur = S.layout;
+    S.layout = S.prev; S.prev = cur;
+    save(); renderSeats(true);
+  });
+  $('#seatView').addEventListener('click', () => {
+    state.seats.teacherView = !state.seats.teacherView;
+    save();
+    cardEls.forEach(el => el.remove()); cardEls.clear();
+    renderSeats(false);
+  });
+  $('#seatPrint').addEventListener('click', () => {
+    const S = state.seats;
+    let rowsHtml = '';
+    for (let dr = 0; dr < S.rows; dr++) {
+      let cells = '';
+      for (let dc = 0; dc < S.cols; dc++) {
+        let r = dr, c = dc;
+        if (S.teacherView) { r = S.rows - 1 - dr; c = S.cols - 1 - dc; }
+        const id = S.layout[r * S.cols + c];
+        cells += `<td class="${dc % 2 === 1 && dc < S.cols - 1 ? 'gap-right' : ''}">${esc(id != null ? nameOf(id) : '')}</td>`;
+      }
+      rowsHtml += `<tr>${cells}</tr>`;
+    }
+    const top = S.teacherView ? '' : '<div class="p-board">칠 판</div>';
+    const bottom = S.teacherView ? '<div class="p-board">교 탁</div>' : '';
+    const d = new Date();
+    printHTML(`<h2>우리반 자리표 <small>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.</small></h2>${top}<table class="p-seats">${rowsHtml}</table>${bottom}`);
+  });
+  window.addEventListener('resize', () => { if (currentTab === 'seats' && !seatAnimating) renderSeats(false); });
+
+  // =====================================================
+  // 랜덤 뽑기
+  // =====================================================
+  let picking = false;
+  function pickPool() {
+    const P = state.pick;
+    return state.students.filter(s =>
+      !(P.excludeAbsent && s.absent) && !(P.noRepeat && P.picked.includes(s.id)));
+  }
+  function renderPickIdle() {
+    const P = state.pick;
+    $('#pickCount').textContent = P.count;
+    $('#pickExcludeAbsent').checked = P.excludeAbsent;
+    $('#pickNoRepeat').checked = P.noRepeat;
+    if (!picking && !$('#slotArea').dataset.done) {
+      $('#slotArea').innerHTML = Array.from({ length: P.count }, () =>
+        '<div class="reel"><div class="reel-win"><div class="reel-name idle">?</div></div></div>').join('');
+    }
+    $('#pickInfo').textContent = `뽑을 수 있는 학생 ${pickPool().length}명`;
+    const log = P.picked.map(nameOf).filter(Boolean);
+    $('#pickedLog').innerHTML = log.length ? '뽑힌 학생: ' + log.map(n => `<span class="chip">${esc(n)}</span>`).join('') : '';
+  }
+  function setPickCount(n) {
+    state.pick.count = Math.max(1, Math.min(10, n));
+    delete $('#slotArea').dataset.done;
+    save(); renderPickIdle();
+  }
+  $('#pickMinus').addEventListener('click', () => !picking && setPickCount(state.pick.count - 1));
+  $('#pickPlus').addEventListener('click', () => !picking && setPickCount(state.pick.count + 1));
+  $('#pickExcludeAbsent').addEventListener('change', e => { state.pick.excludeAbsent = e.target.checked; save(); renderPickIdle(); });
+  $('#pickNoRepeat').addEventListener('change', e => { state.pick.noRepeat = e.target.checked; save(); renderPickIdle(); });
+  $('#pickReset').addEventListener('click', () => { state.pick.picked = []; save(); renderPickIdle(); toast('뽑힌 기록을 지웠어요.'); });
+
+  $('#pickGo').addEventListener('click', () => {
+    if (picking) return;
+    const pool = pickPool();
+    if (!pool.length) { toast(state.pick.noRepeat ? '모두 한 번씩 뽑혔어요. 기록을 지우고 다시 해 주세요.' : '뽑을 학생이 없어요.'); return; }
+    const count = Math.min(state.pick.count, pool.length);
+    if (count < state.pick.count) toast(`뽑을 수 있는 학생이 ${pool.length}명뿐이라 ${count}명만 뽑을게요.`);
+    const winners = shuffle(pool).slice(0, count);
+    picking = true;
+    $('#pickGo').disabled = true;
+    const area = $('#slotArea');
+    delete area.dataset.done;
+    area.innerHTML = winners.map(() =>
+      '<div class="reel spinning"><div class="reel-win"><div class="reel-name"></div></div></div>').join('');
+    const reels = Array.from(area.querySelectorAll('.reel'));
+    const names = pool.map(s => s.name);
+    let finished = 0;
+    reels.forEach((reel, k) => {
+      const nameEl = reel.querySelector('.reel-name');
+      const stopAt = 1600 + k * 550;
+      const start = performance.now();
+      let delay = 50;
+      const spin = () => {
+        const elapsed = performance.now() - start;
+        if (elapsed >= stopAt) {
+          nameEl.textContent = winners[k].name;
+          nameEl.classList.remove('flick');
+          reel.classList.remove('spinning');
+          reel.classList.add('won');
+          beep(880, 0.08, 0.15);
+          finished++;
+          if (finished === reels.length) {
+            picking = false;
+            $('#pickGo').disabled = false;
+            area.dataset.done = '1';
+            winners.forEach(w => { if (!state.pick.picked.includes(w.id)) state.pick.picked.push(w.id); });
+            save();
+            renderPickIdle();
+          }
+          return;
+        }
+        nameEl.textContent = names[Math.floor(Math.random() * names.length)];
+        nameEl.classList.remove('flick'); void nameEl.offsetWidth; nameEl.classList.add('flick');
+        // 끝에 가까워질수록 천천히
+        const remain = stopAt - elapsed;
+        delay = remain < 700 ? 60 + (700 - remain) * 0.35 : 50;
+        setTimeout(spin, delay);
+      };
+      spin();
+    });
+  });
+
+  // =====================================================
+  // 소리
+  // =====================================================
+  let audioCtx = null;
+  function beep(freq = 880, dur = 0.2, vol = 0.25, when = 0) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = audioCtx.currentTime + when;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0); o.stop(t0 + dur + 0.05);
+    } catch (e) { /* 소리 장치가 없을 때 */ }
+  }
+  function endChime() {
+    [0, 0.35, 0.7, 1.4, 1.75, 2.1].forEach((w, i) => beep(i % 3 === 2 ? 1320 : 990, 0.3, 0.35, w));
+  }
+
+  // =====================================================
+  // 타이머
+  // =====================================================
+  const PRESETS = [30, 60, 120, 180, 300, 600, 900];
+  const T = { total: state.timer.total, remaining: state.timer.total, running: false, endAt: 0, miniOpen: false, tick: null };
+  const RING_LEN = 2 * Math.PI * 88;
+  $('#timerRing').style.strokeDasharray = RING_LEN;
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  function presetLabel(s) { return s < 60 ? `${s}초` : `${s / 60}분`; }
+  $('#timerPresets').innerHTML = PRESETS.map(s => `<button class="btn preset" data-sec="${s}">${presetLabel(s)}</button>`).join('');
+  $('#timerSound').checked = state.timer.sound;
+  $('#timerSound').addEventListener('change', e => { state.timer.sound = e.target.checked; save(); });
+
+  function timerRender() {
+    const rem = T.running ? (T.endAt - Date.now()) / 1000 : T.remaining;
+    $('#timerText').textContent = fmt(rem);
+    const ratio = T.total > 0 ? Math.max(0, Math.min(1, rem / T.total)) : 0;
+    $('#timerRing').style.strokeDashoffset = RING_LEN * (1 - ratio);
+    $('#timerFace').classList.toggle('warn', rem <= 10 && rem > 0 && (T.running || T.remaining < T.total));
+    $('#timerStart').textContent = T.running ? '⏸ 잠시 멈춤' : (T.remaining < T.total && T.remaining > 0 ? '▶ 이어서' : '▶ 시작');
+    $$('#timerPresets .preset').forEach(b => b.classList.toggle('on', +b.dataset.sec === T.total));
+  }
+  function timerSet(sec) {
+    if (T.miniOpen) return;
+    sec = Math.max(5, Math.min(99 * 60, sec));
+    T.total = sec; T.remaining = sec; T.running = false;
+    clearInterval(T.tick);
+    state.timer.total = sec; save();
+    timerRender();
+  }
+  function timerStart() {
+    if (T.remaining <= 0) T.remaining = T.total;
+    T.running = true;
+    T.endAt = Date.now() + T.remaining * 1000;
+    clearInterval(T.tick);
+    T.tick = setInterval(timerLoop, 200);
+    timerRender();
+  }
+  function timerPause() {
+    T.remaining = Math.max(0, (T.endAt - Date.now()) / 1000);
+    T.running = false;
+    clearInterval(T.tick);
+    timerRender();
+  }
+  function timerLoop() {
+    if (!T.running) return;
+    if (Date.now() >= T.endAt) {
+      T.running = false; T.remaining = 0;
+      clearInterval(T.tick);
+      timerRender();
+      timerDone();
+      return;
+    }
+    timerRender();
+  }
+  function timerDone() {
+    if (state.timer.sound) endChime();
+    showBigAlert('⏰ 시간 끝!');
+  }
+  function showBigAlert(text) {
+    $('#bigAlertText').textContent = text;
+    $('#bigAlert').classList.remove('hidden');
+  }
+  $('#bigAlert').addEventListener('click', () => $('#bigAlert').classList.add('hidden'));
+
+  $('#timerPresets').addEventListener('click', e => {
+    const b = e.target.closest('[data-sec]');
+    if (b) timerSet(+b.dataset.sec);
+  });
+  $$('[data-adj]').forEach(b => b.addEventListener('click', () => {
+    if (T.miniOpen) return;
+    const d = +b.dataset.adj;
+    if (T.running) {
+      T.endAt = Math.max(Date.now() + 1000, T.endAt + d * 1000);
+      T.total = Math.max(T.total, (T.endAt - Date.now()) / 1000);
+    } else {
+      const atStart = Math.abs(T.remaining - T.total) < 0.5;
+      T.remaining = Math.max(5, Math.min(99 * 60, Math.round(T.remaining) + d));
+      T.total = atStart ? T.remaining : Math.max(T.total, T.remaining);
+      if (atStart) { state.timer.total = T.total; save(); }
+    }
+    timerRender();
+  }));
+  $('#timerStart').addEventListener('click', () => {
+    if (T.miniOpen) return;
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    T.running ? timerPause() : timerStart();
+  });
+  $('#timerReset').addEventListener('click', () => { if (!T.miniOpen) timerSet(T.total); });
+
+  $('#timerMini').addEventListener('click', async () => {
+    if (!hasApp) { toast('작은 창은 설치한 프로그램에서만 쓸 수 있어요.'); return; }
+    const payload = {
+      total: T.total,
+      remaining: T.running ? (T.endAt - Date.now()) / 1000 : T.remaining,
+      running: T.running,
+      endAt: T.endAt,
+      sound: state.timer.sound
+    };
+    clearInterval(T.tick);
+    T.running = false;
+    T.remaining = payload.remaining;
+    T.miniOpen = true;
+    $('#tab-timer').classList.add('mini-mode');
+    timerRender();
+    await window.helper.openMiniTimer(payload);
+  });
+  if (hasApp) {
+    window.helper.onTimerSync(s => {
+      T.miniOpen = false;
+      $('#tab-timer').classList.remove('mini-mode');
+      T.total = s.total;
+      T.remaining = s.running ? (s.endAt - Date.now()) / 1000 : s.remaining;
+      if (s.running && T.remaining > 0) timerStart(); else { T.running = false; timerRender(); }
+    });
+    window.helper.onMiniClosed(() => {
+      T.miniOpen = false;
+      $('#tab-timer').classList.remove('mini-mode');
+      timerRender();
+    });
+  }
+  timerRender();
+
+  // =====================================================
+  // 청소 당번
+  // =====================================================
+  const monthInput = $('#cleanMonth');
+  (function initMonth() {
+    const d = new Date();
+    monthInput.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  })();
+  monthInput.addEventListener('change', renderClean);
+
+  function prevMonthKey(key) {
+    let [y, m] = key.split('-').map(Number);
+    m -= 1; if (m === 0) { m = 12; y -= 1; }
+    return `${y}-${String(m).padStart(2, '0')}`;
+  }
+
+  function makeCleanPlan(key) {
+    const areas = state.clean.areas.filter(a => a.name.trim() && a.count > 0);
+    if (!areas.length) return null;
+    // 요일을 번갈아 가며 칸을 채워서 요일별 인원이 고르게
+    const perDay = [];
+    areas.forEach((a, ai) => { for (let k = 0; k < a.count; k++) perDay.push(ai); });
+    const slots = [];
+    perDay.forEach(ai => DAYS.forEach((_, d) => slots.push({ d, a: ai })));
+    const ids = state.students.map(s => s.id);
+    // 칸보다 학생이 많으면 남는 학생은 요일별 도우미
+    let extra = ids.length - slots.length;
+    let dd = 0;
+    while (extra > 0) { slots.push({ d: dd % 5, a: -1 }); dd++; extra--; }
+    const usable = slots.slice(0, ids.length);
+
+    const last = state.clean.plans[prevMonthKey(key)];
+    const lastPos = {};
+    if (last) {
+      Object.entries(last.assign || {}).forEach(([id, p]) => { lastPos[id] = p; });
+    }
+    const lastAreaName = p => (p.a === -1 ? '도우미' : (p.areaName || ''));
+    let best = null, bestScore = Infinity;
+    for (let t = 0; t < 500; t++) {
+      const perm = shuffle(ids);
+      let score = 0;
+      perm.forEach((id, k) => {
+        const lp = lastPos[id];
+        if (!lp) return;
+        const s = usable[k];
+        const nowName = s.a === -1 ? '도우미' : areas[s.a].name;
+        if (lp.d === s.d && lastAreaName(lp) === nowName) score += 10;
+        else if (lastAreaName(lp) === nowName) score += 2;
+        else if (lp.d === s.d) score += 1;
+      });
+      if (score < bestScore) { bestScore = score; best = perm; }
+      if (score === 0) break;
+    }
+    const assign = {};
+    best.forEach((id, k) => {
+      const s = usable[k];
+      assign[id] = { d: s.d, a: s.a, areaName: s.a === -1 ? '도우미' : areas[s.a].name };
+    });
+    return { assign, areas: areas.map(a => ({ ...a })), made: Date.now() };
+  }
+
+  let cleanSel = null;
+  function renderClean() {
+    const key = monthInput.value;
+    const plan = state.clean.plans[key];
+    const [y, m] = key.split('-').map(Number);
+    $('#cleanPrintTitle').textContent = `${y}년 ${m}월 청소 당번`;
+    const wrap = $('#cleanTable');
+    if (!plan) {
+      wrap.innerHTML = `<div class="empty">아직 ${m}월 청소 당번을 정하지 않았어요.<br>'배정하기'를 눌러 주세요.</div>`;
+      $('#cleanInfo').textContent = '';
+      return;
+    }
+    const rows = plan.areas.map((a, ai) => ({ name: a.name, ai }));
+    const hasHelper = Object.values(plan.assign).some(p => p.a === -1);
+    if (hasHelper) rows.push({ name: '도우미', ai: -1 });
+    const cell = (d, ai) => {
+      const ids = Object.keys(plan.assign).filter(id => plan.assign[id].d === d && plan.assign[id].a === ai).map(Number);
+      return ids.map(id => `<span class="chip clean-chip${cleanSel === id ? ' sel' : ''}" data-id="${id}">${esc(nameOf(id) || '(지운 학생)')}</span>`).join('');
+    };
+    wrap.innerHTML = `<table class="clean-table"><thead><tr><th>구역</th>${DAYS.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>` +
+      rows.map(r => `<tr><th>${esc(r.name)}</th>${DAYS.map((_, d) => `<td>${cell(d, r.ai)}</td>`).join('')}</tr>`).join('') +
+      '</tbody></table>';
+    const missing = state.students.filter(s => !plan.assign[s.id]);
+    $('#cleanInfo').textContent = '이름을 차례로 두 번 누르면 두 학생의 당번을 바꿀 수 있어요.' +
+      (missing.length ? ` ⚠️ 배정 뒤에 추가된 학생 ${missing.length}명이 빠져 있어요. 다시 배정해 주세요.` : '');
+  }
+  $('#cleanTable').addEventListener('click', e => {
+    const chip = e.target.closest('.clean-chip');
+    if (!chip) return;
+    const id = +chip.dataset.id;
+    const plan = state.clean.plans[monthInput.value];
+    if (cleanSel == null) { cleanSel = id; renderClean(); return; }
+    if (cleanSel === id) { cleanSel = null; renderClean(); return; }
+    const a = plan.assign[cleanSel], b = plan.assign[id];
+    plan.assign[cleanSel] = b; plan.assign[id] = a;
+    cleanSel = null;
+    save(); renderClean();
+    toast('당번을 바꿨어요.');
+  });
+  $('#cleanMake').addEventListener('click', () => {
+    const key = monthInput.value;
+    if (!state.students.length) { toast('학생 명단을 먼저 넣어 주세요.'); return; }
+    if (state.clean.plans[key] && !confirm('이미 정한 이 달 당번이 있어요. 새로 정할까요?')) return;
+    const plan = makeCleanPlan(key);
+    if (!plan) { toast('청소 구역을 먼저 정해 주세요.'); return; }
+    state.clean.plans[key] = plan;
+    cleanSel = null;
+    save(); renderClean();
+    toast('청소 당번을 정했어요! 🧹');
+  });
+  $('#cleanPrint').addEventListener('click', () => {
+    if (!state.clean.plans[monthInput.value]) { toast('먼저 배정해 주세요.'); return; }
+    const table = $('#cleanTable').innerHTML.replace(/ sel"/g, '"');
+    printHTML(`<h2>${esc($('#cleanPrintTitle').textContent)}</h2>${table}`);
+  });
+
+  function renderAreaList() {
+    $('#cleanAreaList').innerHTML = state.clean.areas.map((a, i) => `
+      <div class="area-row" data-i="${i}">
+        <input type="text" class="area-name" value="${esc(a.name)}" maxlength="20" placeholder="구역 이름">
+        <label class="field">하루 <select class="area-count">${[1, 2, 3, 4, 5, 6].map(n => `<option ${n === a.count ? 'selected' : ''}>${n}</option>`).join('')}</select> 명</label>
+        <button class="btn ghost area-del" title="지우기">✕</button>
+      </div>`).join('');
+    const perDay = state.clean.areas.reduce((s, a) => s + (+a.count || 0), 0);
+    $('#cleanAreaList').insertAdjacentHTML('beforeend', `<div class="hint">하루 ${perDay}명 × 5일 = ${perDay * 5}자리 · 학생 ${state.students.length}명</div>`);
+  }
+  $('#cleanAreasBtn').addEventListener('click', () => { $('#cleanAreas').classList.toggle('hidden'); renderAreaList(); });
+  $('#cleanAreaDone').addEventListener('click', () => $('#cleanAreas').classList.add('hidden'));
+  $('#cleanAreaAdd').addEventListener('click', () => { state.clean.areas.push({ name: '', count: 1 }); save(); renderAreaList(); });
+  $('#cleanAreaList').addEventListener('input', e => {
+    const row = e.target.closest('.area-row'); if (!row) return;
+    const a = state.clean.areas[+row.dataset.i];
+    if (e.target.classList.contains('area-name')) a.name = e.target.value;
+    save();
+  });
+  $('#cleanAreaList').addEventListener('change', e => {
+    const row = e.target.closest('.area-row'); if (!row) return;
+    if (e.target.classList.contains('area-count')) { state.clean.areas[+row.dataset.i].count = +e.target.value; save(); renderAreaList(); }
+  });
+  $('#cleanAreaList').addEventListener('click', e => {
+    const del = e.target.closest('.area-del'); if (!del) return;
+    state.clean.areas.splice(+del.closest('.area-row').dataset.i, 1);
+    save(); renderAreaList();
+  });
+
+  // =====================================================
+  // 학생 명단
+  // =====================================================
+  function renderRoster() {
+    const grid = $('#rosterGrid');
+    if (!state.students.length) {
+      grid.innerHTML = '<div class="empty">학생이 없어요. 위에서 추가하거나 \'한꺼번에 넣기\'를 눌러 주세요.</div>';
+    } else {
+      grid.innerHTML = state.students.map((s, i) => `
+        <div class="roster-card${s.absent ? ' absent' : ''}" data-id="${s.id}">
+          <span class="no">${i + 1}</span>
+          <input class="r-name" value="${esc(s.name)}" maxlength="20" aria-label="이름">
+          <button class="r-absent" title="오늘 결석">${s.absent ? '결석' : '출석'}</button>
+          <button class="r-del" title="명단에서 지우기">✕</button>
+        </div>`).join('');
+    }
+    updateBrand();
+  }
+  $('#rosterGrid').addEventListener('change', e => {
+    if (!e.target.classList.contains('r-name')) return;
+    const st = byId(+e.target.closest('.roster-card').dataset.id);
+    const v = e.target.value.trim();
+    if (!v) { e.target.value = st.name; return; }
+    st.name = v; save();
+  });
+  $('#rosterGrid').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.classList.contains('r-name')) e.target.blur();
+  });
+  $('#rosterGrid').addEventListener('click', e => {
+    const card = e.target.closest('.roster-card'); if (!card) return;
+    const st = byId(+card.dataset.id);
+    if (e.target.classList.contains('r-absent')) {
+      st.absent = !st.absent; save(); renderRoster();
+    } else if (e.target.classList.contains('r-del')) {
+      if (!confirm(`'${st.name}' 학생을 명단에서 지울까요?`)) return;
+      state.students = state.students.filter(s => s.id !== st.id);
+      state.pick.picked = state.pick.picked.filter(id => id !== st.id);
+      save(); renderRoster();
+    }
+  });
+  function addStudent() {
+    const input = $('#rosterNewName');
+    const name = input.value.trim();
+    if (!name) return;
+    state.students.push({ id: state.nextId++, name, absent: false });
+    input.value = '';
+    save(); renderRoster();
+    toast(`${name} 학생을 추가했어요.`);
+  }
+  $('#rosterAdd').addEventListener('click', addStudent);
+  $('#rosterNewName').addEventListener('keydown', e => { if (e.key === 'Enter') addStudent(); });
+  $('#rosterClearAbsent').addEventListener('click', () => { state.students.forEach(s => { s.absent = false; }); save(); renderRoster(); });
+
+  $('#rosterPasteBtn').addEventListener('click', () => {
+    $('#rosterPaste').classList.toggle('hidden');
+    $('#rosterPasteText').value = state.students.map(s => s.name).join('\n');
+    $('#rosterPasteText').focus();
+  });
+  $('#rosterPasteCancel').addEventListener('click', () => $('#rosterPaste').classList.add('hidden'));
+  $('#rosterPasteApply').addEventListener('click', () => {
+    const names = $('#rosterPasteText').value.split(/\r?\n/)
+      .map(l => l.replace(/^\s*\d+\s*[.)번:\-]?\s*/, '').trim())
+      .filter(Boolean);
+    if (!names.length) { toast('이름이 없어요.'); return; }
+    // 이름이 같은 학생은 그대로 두어 자리·기록 유지
+    const pool = state.students.slice();
+    const next = names.map(name => {
+      const i = pool.findIndex(s => s.name === name);
+      if (i >= 0) return pool.splice(i, 1)[0];
+      return { id: state.nextId++, name, absent: false };
+    });
+    state.students = next;
+    const ids = new Set(next.map(s => s.id));
+    state.pick.picked = state.pick.picked.filter(id => ids.has(id));
+    $('#rosterPaste').classList.add('hidden');
+    save(); renderRoster();
+    toast(`학생 ${next.length}명으로 명단을 바꿨어요.`);
+  });
+
+  $('#rosterBackup').addEventListener('click', async () => {
+    const json = JSON.stringify({ app: 'woori-class-helper', version: 1, savedAt: new Date().toISOString(), state }, null, 2);
+    if (hasApp) {
+      const r = await window.helper.saveBackup(json);
+      if (r.ok) toast('백업 파일을 저장했어요.');
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      a.download = `우리반도우미_백업_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+  });
+  function applyBackup(text) {
+    try {
+      const data = JSON.parse(text);
+      const s = data.state || data;
+      if (!Array.isArray(s.students)) throw new Error('명단이 없어요');
+      if (!confirm(`백업의 학생 ${s.students.length}명과 자리·청소 기록으로 바꿀까요?\n지금 자료는 사라져요.`)) return;
+      localStorage.setItem(STORE_KEY, JSON.stringify(s));
+      state = load();
+      cardEls.forEach(el => el.remove()); cardEls.clear();
+      T.total = state.timer.total; T.remaining = T.total; timerRender();
+      showTab(currentTab);
+      updateBrand();
+      toast('백업을 불러왔어요.');
+    } catch (e) {
+      toast('백업 파일이 올바르지 않아요.');
+    }
+  }
+  $('#rosterRestore').addEventListener('click', async () => {
+    if (hasApp) {
+      const r = await window.helper.loadBackup();
+      if (r.ok) applyBackup(r.text);
+    } else {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.json,application/json';
+      inp.onchange = () => { const f = inp.files[0]; if (f) f.text().then(applyBackup); };
+      inp.click();
+    }
+  });
+
+  // =====================================================
+  // 판서·확대
+  // =====================================================
+  $$('[data-overlay]').forEach(b => b.addEventListener('click', () => {
+    if (!hasApp) { toast('판서·확대는 설치한 프로그램에서만 쓸 수 있어요.'); return; }
+    window.helper.openOverlay(b.dataset.overlay);
+  }));
+  async function refreshShortcutStatus() {
+    if (!hasApp) return;
+    const st = await window.helper.shortcutStatus();
+    const msg = ok => ok ? '✅ 단축키 준비됨' : '⚠️ 다른 프로그램이 이 단축키를 쓰고 있어요. 위 버튼으로 쓰세요.';
+    $('#scZoom').textContent = msg(st.zoom);
+    $('#scDraw').textContent = msg(st.draw);
+  }
+
+  // ---------------- 시작 ----------------
+  updateBrand();
+  renderSeats(false);
+  renderPickIdle();
+})();
