@@ -17,7 +17,13 @@
       seats: { rows: 4, cols: 6, layout: [], fixed: {}, prev: null, pairHistory: [], teacherView: false },
       pick: { count: 1, picked: [], excludeAbsent: true, noRepeat: false },
       timer: { total: 300, sound: true },
-      clean: { areas: JSON.parse(JSON.stringify(window.DEFAULT_CLEAN_AREAS || [])), plans: {} }
+      clean: { areas: JSON.parse(JSON.stringify(window.DEFAULT_CLEAN_AREAS || [])), plans: {} },
+      today: {
+        timetable: [[], [], [], [], []],
+        periods: JSON.parse(JSON.stringify(window.DEFAULT_PERIODS || [])),
+        lunch: { ...(window.DEFAULT_LUNCH || { after: 4, start: '12:10', end: '13:00' }) },
+        days: {}
+      }
     };
   }
 
@@ -33,7 +39,8 @@
         seats: { ...base.seats, ...(data.seats || {}) },
         pick: { ...base.pick, ...(data.pick || {}) },
         timer: { ...base.timer, ...(data.timer || {}) },
-        clean: { ...base.clean, ...(data.clean || {}) }
+        clean: { ...base.clean, ...(data.clean || {}) },
+        today: { ...base.today, ...(data.today || {}) }
       };
     } catch (e) {
       return defaultState();
@@ -98,6 +105,7 @@
     if (tab === 'clean') renderClean();
     if (tab === 'pick') renderPickIdle();
     if (tab === 'board') refreshShortcutStatus();
+    if (tab === 'today') renderToday();
   }
 
   // =====================================================
@@ -918,6 +926,160 @@
     $('#scZoom').textContent = msg(st.zoom);
     $('#scDraw').textContent = msg(st.draw);
   }
+
+  // =====================================================
+  // 오늘의 안내판
+  // =====================================================
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+  let editDate = new Date();
+  const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const toMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + m; };
+  const lines = t => String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  function dayData(d) { return state.today.days[dkey(d)] || { items: '', notices: '', quote: '' }; }
+  function setDayData(d, patch) {
+    const k = dkey(d);
+    const cur = { ...dayData(d), ...patch };
+    if (!cur.items && !cur.notices && !cur.quote) delete state.today.days[k];
+    else state.today.days[k] = cur;
+    // 60일 넘은 기록은 정리
+    const old = dkey(new Date(Date.now() - 60 * 86400000));
+    Object.keys(state.today.days).forEach(x => { if (x < old) delete state.today.days[x]; });
+    save();
+  }
+  function todaysPeriods(d) {
+    const wd = d.getDay();
+    if (wd === 0 || wd === 6) return null;
+    const subjects = state.today.timetable[wd - 1] || [];
+    return state.today.periods
+      .map((p, i) => ({ n: i + 1, subject: (subjects[i] || '').trim(), start: p.start, end: p.end }))
+      .filter(p => p.subject);
+  }
+  function nowStatus(list) {
+    if (!list || !list.length) return '';
+    const now = new Date();
+    const m = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    const L = state.today.lunch;
+    const left = t => Math.max(1, Math.ceil(toMin(t) - m));
+    for (const p of list) {
+      if (m >= toMin(p.start) && m < toMin(p.end)) return { cur: p.n, text: `지금 <b>${p.n}교시 ${esc(p.subject)}</b> · 끝까지 ${left(p.end)}분` };
+    }
+    if (L && m >= toMin(L.start) && m < toMin(L.end)) return { text: `🍚 <b>점심시간</b> · ${left(L.end)}분 남았어요` };
+    if (m < toMin(list[0].start)) return { text: `🌅 <b>아침 시간</b> · 1교시까지 ${left(list[0].start)}분` };
+    const next = list.find(p => m < toMin(p.start));
+    if (next) return { text: `🔔 <b>쉬는 시간</b> · ${next.n}교시 ${esc(next.subject)}까지 ${left(next.start)}분`, next: next.n };
+    return { text: '🏠 오늘 수업이 모두 끝났어요. 수고했어요!', done: true };
+  }
+  function renderBoardLive() {
+    const now = new Date();
+    $('#tbDate').textContent = `${now.getMonth() + 1}월 ${now.getDate()}일 ${WEEK[now.getDay()]}요일`;
+    const h = now.getHours();
+    $('#tbClock').textContent = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const list = todaysPeriods(now);
+    const st = nowStatus(list);
+    const tt = $('#tbTimetable');
+    if (list === null) tt.innerHTML = '<li class="tb-empty">오늘은 쉬는 날이에요 😊</li>';
+    else if (!list.length) tt.innerHTML = '<li class="tb-empty">\'시간표 설정\'에서 시간표를 넣어 주세요</li>';
+    else {
+      const m = now.getHours() * 60 + now.getMinutes();
+      tt.innerHTML = list.map(p => {
+        const cls = st.cur === p.n ? 'now' : (m >= toMin(p.end) ? 'past' : (st.next === p.n ? 'next' : ''));
+        return `<li class="${cls}"><span class="pn">${p.n}</span><span class="ps">${esc(p.subject)}</span><span class="pt">${p.start}</span></li>`;
+      }).join('');
+    }
+    $('#tbNow').innerHTML = st ? st.text : '';
+    $('#tbNow').classList.toggle('hidden', !st);
+    const dd = dayData(now);
+    const bul = (arr, empty) => arr.length ? arr.map(x => `<li>${esc(x)}</li>`).join('') : `<li class="tb-empty">${empty}</li>`;
+    $('#tbItems').innerHTML = bul(lines(dd.items), '없어요');
+    $('#tbNotices').innerHTML = bul(lines(dd.notices), '없어요');
+    $('#tbQuote').textContent = dd.quote || '';
+    $('#tbQuote').classList.toggle('hidden', !dd.quote);
+  }
+  function renderTodayEdit() {
+    const isToday = dkey(editDate) === dkey(new Date());
+    $('#todayEditDate').textContent = `${editDate.getMonth() + 1}월 ${editDate.getDate()}일 (${WEEK[editDate.getDay()]})${isToday ? ' · 오늘' : ''}`;
+    const dd = dayData(editDate);
+    $('#todayItems').value = dd.items;
+    $('#todayNotices').value = dd.notices;
+    $('#todayQuote').value = dd.quote;
+    $('.today-edit').classList.toggle('other-day', !isToday);
+  }
+  function renderToday() { renderBoardLive(); renderTodayEdit(); }
+  setInterval(() => { if (currentTab === 'today') renderBoardLive(); }, 5000);
+
+  ['todayItems', 'todayNotices', 'todayQuote'].forEach(id => {
+    const key = { todayItems: 'items', todayNotices: 'notices', todayQuote: 'quote' }[id];
+    $('#' + id).addEventListener('input', e => { setDayData(editDate, { [key]: e.target.value }); renderBoardLive(); });
+  });
+  const moveDay = n => { editDate = new Date(editDate.getFullYear(), editDate.getMonth(), editDate.getDate() + n); renderTodayEdit(); };
+  $('#todayPrev').addEventListener('click', () => moveDay(-1));
+  $('#todayNext').addEventListener('click', () => moveDay(1));
+  $('#todayToday').addEventListener('click', () => { editDate = new Date(); renderTodayEdit(); });
+  $('#todayCopyPrev').addEventListener('click', () => {
+    // 가장 가까운 이전 날짜의 내용
+    const k = dkey(editDate);
+    const prev = Object.keys(state.today.days).filter(x => x < k).sort().pop();
+    if (!prev) { toast('가져올 이전 내용이 없어요.'); return; }
+    const cur = dayData(editDate);
+    if ((cur.items || cur.notices || cur.quote) && !confirm('지금 쓴 내용을 지우고 이전 내용으로 바꿀까요?')) return;
+    setDayData(editDate, { ...state.today.days[prev] });
+    renderToday();
+    toast(`${prev.slice(5).replace('-', '월 ')}일 내용을 가져왔어요.`);
+  });
+
+  // 크게 보기
+  $('#todayFull').addEventListener('click', () => {
+    const el = $('#todayBoard');
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.add('pseudo-full'));
+    else el.classList.add('pseudo-full');
+    renderBoardLive();
+  });
+  $('#todayExit').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    $('#todayBoard').classList.remove('pseudo-full');
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#todayBoard').classList.remove('pseudo-full'); });
+
+  // 시간표 설정
+  function renderTodaySetup() {
+    const T2 = state.today;
+    const rows = T2.periods.length;
+    let html = `<table class="tt-table"><thead><tr><th></th>${DAYS.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>`;
+    for (let i = 0; i < rows; i++) {
+      html += `<tr><th>${i + 1}교시</th>` + DAYS.map((_, d) =>
+        `<td><input class="tt-in" data-d="${d}" data-p="${i}" maxlength="10" value="${esc((T2.timetable[d] || [])[i] || '')}"></td>`).join('') + '</tr>';
+    }
+    $('#ttGrid').innerHTML = html + '</tbody></table>';
+    $('#periodTimes').innerHTML = T2.periods.map((p, i) =>
+      `<div class="pt-row"><b>${i + 1}교시</b><input type="time" data-pi="${i}" data-k="start" value="${p.start}"> ~ <input type="time" data-pi="${i}" data-k="end" value="${p.end}"></div>`).join('');
+    $('#lunchAfter').innerHTML = T2.periods.map((_, i) => `<option value="${i + 1}" ${T2.lunch.after === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('');
+    $('#lunchStart').value = T2.lunch.start;
+    $('#lunchEnd').value = T2.lunch.end;
+  }
+  $('#todaySetupBtn').addEventListener('click', () => { $('#todaySetup').classList.toggle('hidden'); renderTodaySetup(); });
+  $('#todaySetupDone').addEventListener('click', () => { $('#todaySetup').classList.add('hidden'); renderBoardLive(); });
+  $('#ttGrid').addEventListener('input', e => {
+    const t = e.target; if (!t.classList.contains('tt-in')) return;
+    const d = +t.dataset.d, p = +t.dataset.p;
+    const row = state.today.timetable[d] = state.today.timetable[d] || [];
+    row[p] = t.value;
+    save(); renderBoardLive();
+  });
+  $('#ttGrid').addEventListener('keydown', e => {
+    // 엔터를 누르면 아래 칸으로
+    if (e.key !== 'Enter' || !e.target.classList.contains('tt-in')) return;
+    const t = e.target;
+    const nx = document.querySelector(`.tt-in[data-d="${t.dataset.d}"][data-p="${+t.dataset.p + 1}"]`);
+    if (nx) nx.focus();
+  });
+  $('#periodTimes').addEventListener('change', e => {
+    const t = e.target; if (t.dataset.pi == null || !t.value) return;
+    state.today.periods[+t.dataset.pi][t.dataset.k] = t.value;
+    save(); renderBoardLive();
+  });
+  $('#lunchAfter').addEventListener('change', e => { state.today.lunch.after = +e.target.value; save(); });
+  $('#lunchStart').addEventListener('change', e => { if (e.target.value) { state.today.lunch.start = e.target.value; save(); renderBoardLive(); } });
+  $('#lunchEnd').addEventListener('change', e => { if (e.target.value) { state.today.lunch.end = e.target.value; save(); renderBoardLive(); } });
 
   // ---------------- 시작 ----------------
   updateBrand();

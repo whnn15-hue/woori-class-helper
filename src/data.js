@@ -14,3 +14,15 @@ window.DEFAULT_CLEAN_AREAS = [
   { name: '칠판·교탁', count: 1 },
   { name: '분리수거', count: 1 }
 ];
+
+// 교시 시간 (초등학교 40분 수업 기준)
+window.DEFAULT_PERIODS = [
+  { start: '09:00', end: '09:40' },
+  { start: '09:50', end: '10:30' },
+  { start: '10:40', end: '11:20' },
+  { start: '11:30', end: '12:10' },
+  { start: '13:00', end: '13:40' },
+  { start: '13:50', end: '14:30' },
+  { start: '14:40', end: '15:20' }
+];
+window.DEFAULT_LUNCH = { after: 4, start: '12:10', end: '13:00' };

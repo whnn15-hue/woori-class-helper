@@ -16,6 +16,7 @@
         <div class="brand-sub" id="brandSub">학생 0명</div>
       </div>
     </div>
+    <button class="nav-btn" data-tab="today"><span class="ico">📢</span>오늘의 안내판</button>
     <button class="nav-btn active" data-tab="seats"><span class="ico">🪑</span>자리 바꾸기</button>
     <button class="nav-btn" data-tab="pick"><span class="ico">🎲</span>랜덤 뽑기</button>
     <button class="nav-btn" data-tab="timer"><span class="ico">⏰</span>타이머</button>
@@ -29,6 +30,81 @@
   </nav>
 
   <main class="content">
+
+    <!-- 오늘의 안내판 -->
+    <section class="tab" id="tab-today">
+      <header class="tab-head">
+        <div>
+          <h1>오늘의 안내판</h1>
+          <p class="hint">TV나 전자칠판에 띄워 두세요. 시간표는 요일에 맞춰 자동으로 바뀌고, 지금 몇 교시인지 알려 줘요.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" id="todaySetupBtn">🗓️ 시간표 설정</button>
+          <button class="btn primary big" id="todayFull">⛶ 크게 보기</button>
+        </div>
+      </header>
+
+      <div class="today-setup hidden" id="todaySetup">
+        <div class="setup-cols">
+          <div>
+            <h3>요일별 시간표</h3>
+            <div class="hint">과목을 적은 교시만 안내판에 나와요.</div>
+            <div id="ttGrid"></div>
+          </div>
+          <div>
+            <h3>교시 시간</h3>
+            <div id="periodTimes"></div>
+            <label class="field lunch-field">점심시간 <select id="lunchAfter"></select> 교시 뒤,
+              <input type="time" id="lunchStart"> ~ <input type="time" id="lunchEnd"></label>
+          </div>
+        </div>
+        <div class="row-gap"><button class="btn primary" id="todaySetupDone">설정 끝</button></div>
+      </div>
+
+      <div class="today-body">
+        <div class="today-board" id="todayBoard">
+          <div class="tb-top">
+            <div class="tb-date" id="tbDate"></div>
+            <div class="tb-clock" id="tbClock"></div>
+          </div>
+          <div class="tb-now" id="tbNow"></div>
+          <div class="tb-main">
+            <div class="tb-col tb-tt">
+              <div class="tb-h">오늘 시간표</div>
+              <ol class="tb-list" id="tbTimetable"></ol>
+            </div>
+            <div class="tb-col">
+              <div class="tb-block">
+                <div class="tb-h">🎒 준비물</div>
+                <ul class="tb-bullets" id="tbItems"></ul>
+              </div>
+              <div class="tb-block">
+                <div class="tb-h">📌 알림</div>
+                <ul class="tb-bullets" id="tbNotices"></ul>
+              </div>
+            </div>
+          </div>
+          <div class="tb-quote" id="tbQuote"></div>
+          <button class="tb-exit" id="todayExit" title="크게 보기 끝내기 (Esc)">✕</button>
+        </div>
+
+        <div class="today-edit">
+          <div class="te-date">
+            <button class="btn ghost" id="todayPrev">◀</button>
+            <b id="todayEditDate"></b>
+            <button class="btn ghost" id="todayNext">▶</button>
+            <button class="btn ghost" id="todayToday">오늘</button>
+          </div>
+          <label class="te-label">🎒 준비물 <span>(한 줄에 하나씩)</span></label>
+          <textarea id="todayItems" rows="4" placeholder="색연필&#10;리코더"></textarea>
+          <label class="te-label">📌 알림 <span>(한 줄에 하나씩)</span></label>
+          <textarea id="todayNotices" rows="5" placeholder="3교시 강당에서 안전 교육&#10;우유 꼭 마시기"></textarea>
+          <label class="te-label">💬 오늘의 한마디</label>
+          <input type="text" id="todayQuote" maxlength="80" placeholder="오늘도 서로 친절하게!">
+          <button class="btn ghost" id="todayCopyPrev">어제 쓴 내용 가져오기</button>
+        </div>
+      </div>
+    </section>
 
     <!-- 자리 바꾸기 -->
     <section class="tab active" id="tab-seats">

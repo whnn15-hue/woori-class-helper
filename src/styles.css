@@ -243,3 +243,82 @@ h1 { font-size: 26px; font-weight: 800; letter-spacing: -.6px; }
   #printArea .clean-table th, #printArea .clean-table td { border: 1.5px solid #000; padding: 10px; font-size: 16px; color: #000; background: #fff; }
   #printArea .chip { background: none; padding: 0 4px; font-size: 16px; }
 }
+
+/* ---------- 오늘의 안내판 ---------- */
+.today-body { flex: 1; display: flex; gap: 16px; min-height: 0; }
+.today-board {
+  flex: 1; min-width: 0; position: relative; container-type: size;
+  --u: min(1cqw, 1.4cqh);
+  background: radial-gradient(ellipse at 30% 20%, #2f5547 0%, #244236 60%, #1f3a2f 100%);
+  border-radius: 18px; color: #f3efe3; padding: 3.2cqw 3.6cqw; display: flex; flex-direction: column; gap: 2cqh;
+  box-shadow: inset 0 0 0 10px #7a5a3a, inset 0 0 0 13px #5f4429, var(--shadow);
+  overflow: hidden;
+}
+.tb-top { display: flex; justify-content: space-between; align-items: baseline; gap: 2cqw; }
+.tb-date { font-size: clamp(18px, calc(5.2 * var(--u)), 120px); font-weight: 800; letter-spacing: -.02em; }
+.tb-clock { font-size: clamp(16px, calc(4 * var(--u)), 96px); font-weight: 700; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.tb-now {
+  align-self: flex-start; background: rgba(255, 255, 255, .1); border-radius: 999px; padding: .5em 1.1em;
+  font-size: clamp(13px, calc(2.4 * var(--u)), 54px); color: #e5efe8;
+}
+.tb-now b { color: #ffe08a; }
+.tb-main { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: 1fr 1.25fr; gap: 3cqw; }
+.tb-col { display: flex; flex-direction: column; gap: 2.4cqh; min-height: 0; }
+.tb-h { font-size: clamp(13px, calc(2.3 * var(--u)), 52px); font-weight: 800; color: #a9d4b9; margin-bottom: .45em; letter-spacing: .02em; }
+.tb-list { list-style: none; display: flex; flex-direction: column; gap: .32em; font-size: clamp(14px, calc(2.7 * var(--u)), 64px); }
+.tb-list li { display: flex; align-items: center; gap: .55em; padding: .18em .5em; border-radius: .4em; }
+.tb-list .pn {
+  width: 1.55em; height: 1.55em; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .45);
+  display: grid; place-items: center; font-size: .72em; font-weight: 800; flex-shrink: 0;
+}
+.tb-list .ps { font-weight: 800; flex: 1; }
+.tb-list .pt { font-size: .62em; color: #a9c2b4; font-variant-numeric: tabular-nums; }
+.tb-list li.now { background: #ffe08a; color: #23302a; }
+.tb-list li.now .pn { border-color: #23302a; }
+.tb-list li.now .pt { color: #5c5a4c; }
+.tb-list li.next { outline: 2px dashed rgba(255, 224, 138, .7); }
+.tb-list li.past { opacity: .38; }
+.tb-bullets { list-style: none; font-size: clamp(14px, calc(2.6 * var(--u)), 62px); display: flex; flex-direction: column; gap: .3em; }
+.tb-bullets li { padding-left: 1.05em; position: relative; line-height: 1.3; font-weight: 700; }
+.tb-bullets li::before { content: ''; position: absolute; left: .15em; top: .5em; width: .38em; height: .38em; border-radius: 50%; background: #ffe08a; }
+.tb-empty { opacity: .5; font-weight: 500 !important; }
+.tb-bullets li.tb-empty::before { display: none; }
+.tb-list li.tb-empty { font-size: .7em; }
+.tb-quote {
+  text-align: center; font-size: clamp(14px, calc(3 * var(--u)), 72px); font-weight: 800; color: #fff7d6;
+  border-top: 2px dashed rgba(255, 255, 255, .2); padding-top: 1.6cqh;
+}
+.tb-exit {
+  display: none; position: absolute; top: 18px; right: 18px; width: 44px; height: 44px; border-radius: 50%;
+  border: 0; background: rgba(255, 255, 255, .15); color: #fff; font-size: 20px; cursor: pointer; opacity: .3;
+}
+.tb-exit:hover { opacity: 1; }
+.today-board:fullscreen, .today-board.pseudo-full { border-radius: 0; box-shadow: inset 0 0 0 16px #7a5a3a, inset 0 0 0 20px #5f4429; padding: 4cqw 4.5cqw; }
+.today-board.pseudo-full { position: fixed; inset: 0; z-index: 80; }
+.today-board:fullscreen .tb-exit, .today-board.pseudo-full .tb-exit { display: block; }
+
+.today-edit { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.te-date { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.te-date b { flex: 1; text-align: center; font-size: 15px; }
+.te-date .btn { padding: 6px 10px; }
+.today-edit.other-day .te-date b { color: var(--accent); }
+.te-label { font-weight: 700; font-size: 14px; margin-top: 4px; }
+.te-label span { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.today-edit textarea, .today-edit input[type=text] {
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: var(--card); line-height: 1.55; resize: vertical;
+}
+.today-edit textarea:focus, .today-edit input:focus { outline: 2px solid var(--green-2); outline-offset: -1px; }
+.today-edit .btn:last-child { margin-top: 4px; }
+
+.today-setup { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.today-setup h3 { font-size: 16px; }
+.setup-cols { display: flex; gap: 28px; flex-wrap: wrap; }
+.tt-table { border-collapse: collapse; margin-top: 8px; }
+.tt-table th { font-size: 13px; color: var(--muted); padding: 3px 6px; font-weight: 700; }
+.tt-table td { padding: 2px; }
+.tt-in { width: 74px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 7px; background: #fff; text-align: center; }
+.tt-in:focus { outline: 2px solid var(--green-2); outline-offset: -1px; }
+.pt-row { display: flex; align-items: center; gap: 6px; margin: 5px 0; font-size: 14px; }
+.pt-row b { width: 46px; color: var(--muted); }
+.pt-row input, .lunch-field input { border: 1px solid var(--line); border-radius: 7px; padding: 4px 6px; background: #fff; }
+.lunch-field { margin-top: 10px; flex-wrap: wrap; }
