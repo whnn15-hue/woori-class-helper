@@ -17,6 +17,7 @@
       </div>
     </div>
     <button class="nav-btn" data-tab="today"><span class="ico">📢</span>오늘의 안내판</button>
+    <button class="nav-btn" data-tab="signal"><span class="ico">🚦</span>수업 신호</button>
     <button class="nav-btn active" data-tab="seats"><span class="ico">🪑</span>자리 바꾸기</button>
     <button class="nav-btn" data-tab="pick"><span class="ico">🎲</span>랜덤 뽑기</button>
     <button class="nav-btn" data-tab="timer"><span class="ico">⏰</span>타이머</button>
@@ -103,6 +104,50 @@
           <input type="text" id="todayQuote" maxlength="80" placeholder="오늘도 서로 친절하게!">
           <button class="btn ghost" id="todayCopyPrev">어제 쓴 내용 가져오기</button>
         </div>
+      </div>
+    </section>
+
+    <!-- 수업 신호 -->
+    <section class="tab" id="tab-signal">
+      <header class="tab-head">
+        <div>
+          <h1>수업 신호</h1>
+          <p class="hint">말하지 않아도 지금 어떻게 활동할지 알려 줘요. 화면 속 신호를 눌러 바꾸세요. 키보드 1~5는 활동, R·Y·G는 신호등이에요.</p>
+        </div>
+        <div class="head-actions">
+          <label class="check"><input type="checkbox" id="sgShowAct" checked> 활동 신호</label>
+          <label class="check"><input type="checkbox" id="sgShowLight" checked> 신호등</label>
+          <label class="check"><input type="checkbox" id="sgShowNoise" checked> 소음 측정기</label>
+          <button class="btn primary big" id="sgFull">⛶ 크게 보기</button>
+        </div>
+      </header>
+
+      <div class="sg-stage" id="sgStage">
+        <div class="sg-act" id="sgAct">
+          <div class="sg-act-main" id="sgActMain"></div>
+          <div class="sg-act-pick" id="sgActPick"></div>
+        </div>
+        <div class="sg-side">
+          <div class="sg-light" id="sgLight">
+            <button class="lamp red" data-lamp="red"><span></span><i>멈춰요</i></button>
+            <button class="lamp yellow" data-lamp="yellow"><span></span><i>마무리해요</i></button>
+            <button class="lamp green" data-lamp="green"><span></span><i>시작해요</i></button>
+          </div>
+          <div class="sg-noise" id="sgNoise">
+            <div class="nz-head"><span class="nz-face" id="nzFace">🎤</span><b id="nzLabel">소음 측정기</b></div>
+            <div class="nz-gauge" id="nzGauge">
+              <div class="nz-fill" id="nzFill"></div>
+              <div class="nz-limit" id="nzLimit"><span>한계</span></div>
+            </div>
+            <div class="nz-ctrl">
+              <button class="btn primary" id="nzStart">🎤 측정 시작</button>
+              <label class="nz-slider">한계 <input type="range" id="nzThreshold" min="20" max="100" value="70"></label>
+              <label class="check"><input type="checkbox" id="nzBell" checked> 종</label>
+            </div>
+            <div class="nz-count" id="nzCount"></div>
+          </div>
+        </div>
+        <button class="tb-exit sg-exit" id="sgExit" title="크게 보기 끝내기 (Esc)">✕</button>
       </div>
     </section>
 

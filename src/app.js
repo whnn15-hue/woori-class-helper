@@ -23,7 +23,8 @@
         periods: JSON.parse(JSON.stringify(window.DEFAULT_PERIODS || [])),
         lunch: { ...(window.DEFAULT_LUNCH || { after: 4, start: '12:10', end: '13:00' }) },
         days: {}
-      }
+      },
+      signal: { act: 0, lamp: null, show: { act: true, light: true, noise: true }, threshold: 70, bell: true }
     };
   }
 
@@ -40,7 +41,8 @@
         pick: { ...base.pick, ...(data.pick || {}) },
         timer: { ...base.timer, ...(data.timer || {}) },
         clean: { ...base.clean, ...(data.clean || {}) },
-        today: { ...base.today, ...(data.today || {}) }
+        today: { ...base.today, ...(data.today || {}) },
+        signal: { ...base.signal, ...(data.signal || {}) }
       };
     } catch (e) {
       return defaultState();
@@ -106,6 +108,7 @@
     if (tab === 'pick') renderPickIdle();
     if (tab === 'board') refreshShortcutStatus();
     if (tab === 'today') renderToday();
+    if (tab === 'signal') renderSignal();
   }
 
   // =====================================================
@@ -1080,6 +1083,138 @@
   $('#lunchAfter').addEventListener('change', e => { state.today.lunch.after = +e.target.value; save(); });
   $('#lunchStart').addEventListener('change', e => { if (e.target.value) { state.today.lunch.start = e.target.value; save(); renderBoardLive(); } });
   $('#lunchEnd').addEventListener('change', e => { if (e.target.value) { state.today.lunch.end = e.target.value; save(); renderBoardLive(); } });
+
+  // =====================================================
+  // 수업 신호
+  // =====================================================
+  const ACTS = [
+    { ico: '🤫', name: '조용히', desc: '혼자 생각하며 조용히 해요', color: '#3b5bdb' },
+    { ico: '🗣️', name: '속삭이기', desc: '옆 친구만 들리게 작게 말해요', color: '#7048e8' },
+    { ico: '👫', name: '짝과 이야기', desc: '짝과 함께 생각을 나눠요', color: '#2b8a3e' },
+    { ico: '👥', name: '모둠 활동', desc: '모둠 친구들과 함께 해요', color: '#e8590c' },
+    { ico: '✋', name: '손 들고 말하기', desc: '말하고 싶으면 손을 들어요', color: '#c2255c' }
+  ];
+  const SG = state.signal;
+  $('#sgActPick').innerHTML = ACTS.map((a, i) =>
+    `<button class="act-btn" data-act="${i}" style="--c:${a.color}"><span>${a.ico}</span><i>${a.name}</i></button>`).join('');
+
+  function renderSignal() {
+    const a = ACTS[SG.act] || ACTS[0];
+    $('#sgActMain').innerHTML = `<div class="act-ico">${a.ico}</div><div class="act-name">${a.name}</div><div class="act-desc">${a.desc}</div>`;
+    $('#sgActMain').style.setProperty('--c', a.color);
+    $$('.act-btn').forEach(b => b.classList.toggle('on', +b.dataset.act === SG.act));
+    $$('.lamp').forEach(l => l.classList.toggle('on', l.dataset.lamp === SG.lamp));
+    $('#sgShowAct').checked = SG.show.act;
+    $('#sgShowLight').checked = SG.show.light;
+    $('#sgShowNoise').checked = SG.show.noise;
+    $('#sgAct').classList.toggle('hidden', !SG.show.act);
+    $('#sgLight').classList.toggle('hidden', !SG.show.light);
+    $('#sgNoise').classList.toggle('hidden', !SG.show.noise);
+    $('.sg-side').classList.toggle('hidden', !SG.show.light && !SG.show.noise);
+    $('#sgStage').classList.toggle('no-act', !SG.show.act);
+    $('#nzThreshold').value = SG.threshold;
+    $('#nzBell').checked = SG.bell;
+    $('#nzLimit').style.left = SG.threshold + '%';
+  }
+  function setAct(i) {
+    SG.act = i; save(); renderSignal();
+    const m = $('#sgActMain'); m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop');
+  }
+  function setLamp(c) { SG.lamp = SG.lamp === c ? null : c; save(); renderSignal(); }
+  $('#sgActPick').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) setAct(+b.dataset.act); });
+  $('#sgLight').addEventListener('click', e => { const b = e.target.closest('[data-lamp]'); if (b) setLamp(b.dataset.lamp); });
+  [['sgShowAct', 'act'], ['sgShowLight', 'light'], ['sgShowNoise', 'noise']].forEach(([id, k]) =>
+    $('#' + id).addEventListener('change', e => { SG.show[k] = e.target.checked; save(); renderSignal(); }));
+  document.addEventListener('keydown', e => {
+    if (currentTab !== 'signal' || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox' && document.activeElement.type !== 'range') return;
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= ACTS.length) setAct(n - 1);
+    const k = e.key.toLowerCase();
+    if (k === 'r') setLamp('red');
+    if (k === 'y') setLamp('yellow');
+    if (k === 'g') setLamp('green');
+    if (e.key === 'Escape') $('#sgStage').classList.remove('pseudo-full');
+  });
+  $('#sgFull').addEventListener('click', () => {
+    const el = $('#sgStage');
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.add('pseudo-full'));
+    else el.classList.add('pseudo-full');
+  });
+  $('#sgExit').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    $('#sgStage').classList.remove('pseudo-full');
+  });
+
+  // ---------- 소음 측정기 ----------
+  const NZ = { stream: null, ctx: null, analyser: null, buf: null, raf: 0, level: 0, overSince: 0, lastAlarm: 0, count: 0 };
+  $('#nzThreshold').addEventListener('input', e => { SG.threshold = +e.target.value; $('#nzLimit').style.left = SG.threshold + '%'; save(); });
+  $('#nzBell').addEventListener('change', e => { SG.bell = e.target.checked; save(); });
+
+  async function nzStart() {
+    if (NZ.stream) { nzStop(); return; }
+    try {
+      NZ.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (err) {
+      NZ.stream = null;
+      toast(err && err.name === 'NotFoundError' ? '마이크를 찾지 못했어요. 마이크를 연결해 주세요.' : '마이크를 쓸 수 없어요. Windows 설정 → 개인 정보 → 마이크를 확인해 주세요.');
+      return;
+    }
+    NZ.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = NZ.ctx.createMediaStreamSource(NZ.stream);
+    NZ.analyser = NZ.ctx.createAnalyser();
+    NZ.analyser.fftSize = 2048;
+    NZ.buf = new Float32Array(NZ.analyser.fftSize);
+    src.connect(NZ.analyser);
+    NZ.count = 0; NZ.level = 0;
+    $('#nzCount').textContent = '';
+    $('#nzStart').textContent = '⏹ 측정 멈춤';
+    $('#sgNoise').classList.add('running');
+    nzLoop();
+  }
+  function nzStop() {
+    cancelAnimationFrame(NZ.raf);
+    if (NZ.stream) NZ.stream.getTracks().forEach(t => t.stop());
+    if (NZ.ctx) NZ.ctx.close();
+    NZ.stream = null; NZ.ctx = null;
+    $('#nzStart').textContent = '🎤 측정 시작';
+    $('#sgNoise').classList.remove('running', 'loud', 'alarm');
+    $('#nzFill').style.width = '0%';
+    $('#nzFace').textContent = '🎤';
+    $('#nzLabel').textContent = '소음 측정기';
+  }
+  function nzLoop() {
+    NZ.analyser.getFloatTimeDomainData(NZ.buf);
+    let sum = 0;
+    for (let i = 0; i < NZ.buf.length; i++) sum += NZ.buf[i] * NZ.buf[i];
+    const rms = Math.sqrt(sum / NZ.buf.length);
+    const db = 20 * Math.log10(rms + 1e-8);
+    // -65dB(아주 조용) ~ -10dB(아주 시끄러움)을 0~100으로
+    const target = Math.max(0, Math.min(100, (db + 65) / 55 * 100));
+    NZ.level += (target - NZ.level) * (target > NZ.level ? 0.35 : 0.08);
+    const lv = NZ.level, th = SG.threshold;
+    $('#nzFill').style.width = lv.toFixed(1) + '%';
+    const ratio = lv / th;
+    const face = ratio < 0.6 ? ['😊', '조용해요'] : ratio < 0.9 ? ['🙂', '적당해요'] : ratio < 1 ? ['😐', '조금 커요'] : ['😣', '너무 시끄러워요!'];
+    $('#nzFace').textContent = face[0];
+    $('#nzLabel').textContent = face[1];
+    $('#sgNoise').classList.toggle('loud', lv >= th);
+    $('#nzFill').style.background = ratio < 0.6 ? '#40c057' : ratio < 1 ? '#fab005' : '#fa5252';
+    const now = performance.now();
+    if (lv >= th) {
+      if (!NZ.overSince) NZ.overSince = now;
+      // 1초 넘게 계속 시끄러우면 알림 (4초에 한 번까지)
+      if (now - NZ.overSince > 1000 && now - NZ.lastAlarm > 4000) {
+        NZ.lastAlarm = now; NZ.count++;
+        $('#nzCount').textContent = `시끄러워진 횟수 ${NZ.count}번`;
+        const box = $('#sgNoise'); box.classList.remove('alarm'); void box.offsetWidth; box.classList.add('alarm');
+        if (SG.bell) [0, 0.25, 0.5].forEach(w => beep(1568, 0.35, 0.3, w));
+      }
+    } else NZ.overSince = 0;
+    NZ.raf = requestAnimationFrame(nzLoop);
+  }
+  $('#nzStart').addEventListener('click', nzStart);
+  renderSignal();
 
   // ---------------- 시작 ----------------
   updateBrand();
