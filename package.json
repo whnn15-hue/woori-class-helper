@@ -6,7 +6,8 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win portable nsis --x64"
+    "dist:win": "electron-builder --win portable --x64",
+    "dist:setup": "electron-builder --win nsis --x64"
   },
   "author": "우리반",
   "license": "UNLICENSED",
@@ -29,12 +30,6 @@
       "target": [
         {
           "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "nsis",
           "arch": [
             "x64"
           ]
