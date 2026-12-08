@@ -74,3 +74,56 @@
 .p-week { width: 100%; border-collapse: collapse; }
 .p-week th, .p-week td { border: 1px solid #999; padding: 6px; text-align: center; vertical-align: top; }
 .p-week td.p-tall { text-align: left; height: 60px; }
+
+/* ---------- 타이머 막대 ---------- */
+.timer-bar { display: none; position: absolute; left: 0; right: 0; bottom: 8%; height: 9%; background: #e1e8f2; border-radius: 999px; overflow: hidden; }
+.timer-bar-fill { height: 100%; width: 100%; background: var(--blue, #3b5bdb); border-radius: 999px; transition: width .2s linear; }
+.timer-bar-fill.warn { background: var(--red, #e03131); }
+.timer-wrap.style-bar .timer-ring { visibility: hidden; }
+.timer-wrap.style-bar .timer-bar { display: block; }
+
+/* ---------- 돌림판 ---------- */
+.wheel-area { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 0; }
+.wheel-pin { font-size: 34px; color: #e03131; line-height: 1; z-index: 2; margin-bottom: -18px; }
+.wheel { position: relative; width: min(56vh, 46vw); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 6px 22px rgba(0,0,0,.18); border: 6px solid #fff; }
+.wheel span { position: absolute; left: 50%; top: 0; height: 50%; width: 0; transform-origin: bottom center; }
+.wheel span b { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); writing-mode: vertical-rl; font-size: clamp(12px, 1.8vh, 20px); white-space: nowrap; color: #222; }
+.wheel.many span b { font-size: clamp(10px, 1.3vh, 15px); }
+.wheel-result { font-size: clamp(26px, 5vh, 54px); font-weight: 800; min-height: 1.3em; }
+
+/* ---------- 수업 신호: 활동 시간, 소음 ---------- */
+.sg-act-timer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sg-act { position: relative; }
+.act-pie { position: absolute; right: 16px; top: 16px; width: clamp(90px, 16vh, 200px); aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(var(--c, #3b5bdb) calc(var(--p, 1) * 1turn), rgba(0,0,0,.08) 0);
+  transform: scale(var(--s, 1)); transform-origin: top right; transition: transform .25s linear;
+  display: flex; align-items: center; justify-content: center; }
+.act-pie span { background: #fff; border-radius: 999px; padding: 2px 10px; font-weight: 800; font-size: clamp(14px, 2.4vh, 26px); }
+.nz-quiet { font-size: 14px; margin-top: 4px; }
+.nz-note { font-size: 12px; opacity: .7; margin-top: 4px; }
+
+/* ---------- 칭찬 ---------- */
+.pr-goal-track { position: relative; }
+.pr-stage-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.35); font-style: normal; font-size: 10px; }
+.pr-pop { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(255,255,255,.96); border-radius: 22px;
+  padding: 22px 40px; font-size: clamp(22px, 4.5vh, 56px); text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.25); z-index: 20; pointer-events: none; }
+.pr-pop.show { animation: prPop .35s ease-out; }
+@keyframes prPop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+.pr-status { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.ps-row { display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; border-radius: 9px; background: #f3f5f9; }
+.ps-row.low { background: #fff3e0; }
+.ps-row span { flex: 1; }
+.ps-row small { opacity: .7; }
+#prStages { width: 100%; }
+
+/* ---------- 명단: 생일, 출결 ---------- */
+.r-birth { width: 52px; border: 1px solid transparent; border-radius: 7px; padding: 3px 5px; font-size: 12.5px; background: transparent; color: inherit; }
+.r-birth:hover, .r-birth:focus { border-color: var(--line, #ccd); background: #fff; }
+.roster-card.mark-late .r-absent { background: #fff0c2; color: #8a6100; }
+.roster-card.mark-early .r-absent { background: #e5dbff; color: #5f3dc4; }
+.roster-card.mark-trip .r-absent { background: #d0ebff; color: #1864ab; }
+.roster-danger { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--line, #ccd); }
+.btn.danger { color: var(--red, #e03131); }
+
+/* ---------- 설정: 메뉴 ---------- */
+.set-menus { display: flex; flex-wrap: wrap; gap: 6px 14px; }

@@ -220,6 +220,23 @@ ipcMain.handle('overlay:save', async (_e, dataUrl) => {
 });
 
 // ---------- 글자 파일 저장 (엑셀 CSV 등) ----------
+// 새 버전 확인: 저장소의 package.json 버전과 비교
+const REPO_URL = 'https://github.com/whnn15-hue/woori-class-helper';
+ipcMain.handle('app:checkUpdate', async () => {
+  const current = app.getVersion();
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch('https://raw.githubusercontent.com/whnn15-hue/woori-class-helper/main/package.json', { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (!r.ok) return { ok: false, current };
+    const latest = (await r.json()).version;
+    return { ok: true, current, latest };
+  } catch (e) { return { ok: false, current }; }
+});
+ipcMain.handle('app:openDownload', () => shell.openExternal(REPO_URL + '/releases'));
+ipcMain.handle('app:version', () => app.getVersion());
+
 // 급식: 나이스 교육정보 개방 포털만 허용
 ipcMain.handle('neis:get', async (_e, url) => {
   try {

@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('helper', {
   captureScreen: () => ipcRenderer.invoke('overlay:capture'),
   onOverlayHidden: cb => ipcRenderer.on('overlay:hidden', () => cb()),
   // 백업
+  checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
+  openDownload: () => ipcRenderer.invoke('app:openDownload'),
+  appVersion: () => ipcRenderer.invoke('app:version'),
   neis: (url) => ipcRenderer.invoke('neis:get', url),
   saveTextFile: (name, text, label, ext) => ipcRenderer.invoke('file:saveText', name, text, label, ext),
   saveBackup: json => ipcRenderer.invoke('backup:save', json),

@@ -17,8 +17,8 @@
       seats: { rows: 4, cols: 6, layout: [], fixed: {}, prev: null, pairHistory: [], teacherView: false, duty: {},
         dutyList: ['교실 앞쪽 쓸기', '교실 뒤쪽 쓸기', '칠판 지우기', '분리수거함 정리', '창틀 닦기', '청소 검사 당번'],
         rules: { history: 2, avoidSame: true, apart: [], front: [] }, keepOrder: true },
-      pick: { count: 1, picked: [], excludeAbsent: true, noRepeat: false },
-      timer: { total: 300, sound: true },
+      pick: { count: 1, picked: [], excludeAbsent: true, noRepeat: false, unit: 'student', view: 'slot', numOnly: false, pickedGroups: [] },
+      timer: { total: 300, sound: true, warn1: false, style: 'ring' },
       clean: { areas: JSON.parse(JSON.stringify(window.DEFAULT_CLEAN_AREAS || [])), plans: {}, mode: 'week' },
       today: {
         timetable: [[], [], [], [], []],
@@ -28,7 +28,8 @@
         scene: 'auto', morningTodo: '', events: [], alarms: [],
         meal: { office: '', school: '', schoolName: '', days: {}, show: true, key: '', fetched: 0 }
       },
-      signal: { act: 0, lamp: null, show: { act: true, light: true, noise: true }, threshold: 70, bell: true },
+      signal: { act: 0, lamp: null, show: { act: true, light: true, noise: true }, threshold: 70, bell: true, thresholds: {}, quietBest: { day: '', sec: 0 } },
+      ui: { hidden: [] }, markDay: '',
       roles: {
         jobs: ['배움공책 나눠 주기', '우유 나르기', '칠판 정리', '공기청정기 켜기', '창문 열기·닫기', '불 끄기', '책꽂이 정리',
           '화분 물 주기', '분리수거', '급식 돕기', '알림장 확인', '심부름', '신발장 정리', '컴퓨터 끄기', '사물함 정리',
@@ -39,9 +40,9 @@
       submit: { items: [], cur: null, onlyMissing: false, nextId: 1 },
       praise: {
         mode: 'student', sort: 'no', scores: {}, groupCount: 6, groupScores: [], groupOf: {},
-        goal: { target: 100, reward: '', progress: 0 },
+        goal: { target: 100, reward: '', progress: 0, stages: [] },
         reasons: ['친절', '협동', '노력', '정리정돈', '발표'], reason: null, log: [],
-        coop: true, showMinus: false
+        coop: true, showMinus: false, reasonPop: true
       }
     };
   }
@@ -89,6 +90,7 @@
         clean: { ...base.clean, ...(data.clean || {}) },
         today: { ...base.today, ...(data.today || {}), meal: { ...base.today.meal, ...((data.today || {}).meal || {}) } },
         signal: { ...base.signal, ...(data.signal || {}) },
+        ui: { ...base.ui, ...(data.ui || {}) },
         roles: { ...base.roles, ...(data.roles || {}) },
         submit: { ...base.submit, ...(data.submit || {}) },
         praise: { ...base.praise, ...(data.praise || {}), goal: { ...base.praise.goal, ...((data.praise || {}).goal || {}) } }
@@ -954,8 +956,27 @@
     return state.students.filter(s =>
       !(P.excludeAbsent && s.absent) && !(P.noRepeat && P.picked.includes(s.id)));
   }
+  // 학생 번호 (명단 순서)
+  const stNo = id => state.students.findIndex(s => s.id === id) + 1;
+  // 뽑을 수 있는 것: 학생 또는 모둠
+  function pickEntries() {
+    const P = state.pick;
+    if (P.unit === 'group') {
+      const n = state.praise.groupCount || 6;
+      return Array.from({ length: n }, (_, i) => ({ id: i, name: groupName(i) }))
+        .filter(g => !(P.noRepeat && P.pickedGroups.includes(g.id)));
+    }
+    return pickPool().map(s => ({ id: s.id, name: P.numOnly ? `${stNo(s.id)}번` : s.name }));
+  }
+  const pickedList = () => state.pick.unit === 'group' ? state.pick.pickedGroups : state.pick.picked;
   function renderPickIdle() {
     const P = state.pick;
+    $$('#pickUnit button').forEach(b => b.classList.toggle('on', b.dataset.u === P.unit));
+    $$('#pickView button').forEach(b => b.classList.toggle('on', b.dataset.v === P.view));
+    $('#pickNumOnly').checked = !!P.numOnly;
+    $('#slotArea').classList.toggle('hidden', P.view === 'wheel');
+    $('#wheelArea').classList.toggle('hidden', P.view !== 'wheel');
+    if (P.view === 'wheel' && !picking) drawWheel(pickEntries());
     $('#pickCount').textContent = P.count;
     $('#pickExcludeAbsent').checked = P.excludeAbsent;
     $('#pickNoRepeat').checked = P.noRepeat;
@@ -963,9 +984,9 @@
       $('#slotArea').innerHTML = Array.from({ length: P.count }, () =>
         '<div class="reel"><div class="reel-win"><div class="reel-name idle">?</div></div></div>').join('');
     }
-    $('#pickInfo').textContent = `뽑을 수 있는 학생 ${pickPool().length}명`;
-    const log = P.picked.map(nameOf).filter(Boolean);
-    $('#pickedLog').innerHTML = log.length ? '뽑힌 학생: ' + log.map(n => `<span class="chip">${esc(n)}</span>`).join('') : '';
+    $('#pickInfo').textContent = P.unit === 'group' ? `뽑을 수 있는 모둠 ${pickEntries().length}개` : `뽑을 수 있는 학생 ${pickPool().length}명`;
+    const log = P.unit === 'group' ? P.pickedGroups.map(groupName) : P.picked.map(id => P.numOnly ? `${stNo(id)}번` : nameOf(id)).filter(Boolean);
+    $('#pickedLog').innerHTML = log.length ? (P.unit === 'group' ? '뽑힌 모둠: ' : '뽑힌 학생: ') + log.map(n => `<span class="chip">${esc(n)}</span>`).join('') : '';
   }
   function setPickCount(n) {
     state.pick.count = Math.max(1, Math.min(10, n));
@@ -976,12 +997,58 @@
   $('#pickPlus').addEventListener('click', () => !picking && setPickCount(state.pick.count + 1));
   $('#pickExcludeAbsent').addEventListener('change', e => { state.pick.excludeAbsent = e.target.checked; save(); renderPickIdle(); });
   $('#pickNoRepeat').addEventListener('change', e => { state.pick.noRepeat = e.target.checked; save(); renderPickIdle(); });
-  $('#pickReset').addEventListener('click', () => { state.pick.picked = []; save(); renderPickIdle(); toast('뽑힌 기록을 지웠어요.'); });
+  $('#pickReset').addEventListener('click', () => { state.pick.picked = []; state.pick.pickedGroups = []; save(); renderPickIdle(); toast('뽑힌 기록을 지웠어요.'); });
+  $('#pickNumOnly').addEventListener('change', e => { state.pick.numOnly = e.target.checked; delete $('#slotArea').dataset.done; save(); renderPickIdle(); });
+  $('#pickUnit').addEventListener('click', e => {
+    const b = e.target.closest('[data-u]'); if (!b || picking) return;
+    state.pick.unit = b.dataset.u; delete $('#slotArea').dataset.done; save(); renderPickIdle();
+  });
+  $('#pickView').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b || picking) return;
+    state.pick.view = b.dataset.v; delete $('#slotArea').dataset.done; $('#wheelResult').textContent = ''; save(); renderPickIdle();
+  });
+  // 돌림판
+  const WHEEL_COLORS = ['#ff8787', '#ffa94d', '#ffd43b', '#8ce99a', '#66d9e8', '#74c0fc', '#b197fc', '#f783ac'];
+  let wheelAngle = 0;
+  function drawWheel(list) {
+    const w = $('#wheel');
+    const n = list.length;
+    if (!n) { w.style.background = '#dee2e6'; w.innerHTML = ''; return; }
+    const seg = 360 / n;
+    w.style.background = `conic-gradient(${list.map((x, i) => `${WHEEL_COLORS[i % 8]} ${i * seg}deg ${(i + 1) * seg}deg`).join(',')})`;
+    w.innerHTML = list.map((x, i) => `<span style="transform:rotate(${i * seg + seg / 2}deg)"><b>${esc(x.name)}</b></span>`).join('');
+    w.classList.toggle('many', n > 16);
+  }
+  function spinWheel(pool) {
+    const n = pool.length, seg = 360 / n;
+    const k = Math.floor(Math.random() * n);
+    const winner = pool[k];
+    drawWheel(pool);
+    const w = $('#wheel');
+    // 바늘은 위쪽: k번째 칸 가운데가 위로 오게
+    const target = 360 - (k * seg + seg / 2) + (Math.random() - 0.5) * seg * 0.6;
+    wheelAngle = wheelAngle - (wheelAngle % 360) + 360 * 6 + target;
+    w.style.transition = 'transform 4.2s cubic-bezier(.12,.7,.15,1)';
+    w.style.transform = `rotate(${wheelAngle}deg)`;
+    $('#wheelResult').textContent = '';
+    picking = true; $('#pickGo').disabled = true;
+    const tick = setInterval(() => beep(660, 0.03, 0.08), 160);
+    setTimeout(() => clearInterval(tick), 3300);
+    setTimeout(() => {
+      picking = false; $('#pickGo').disabled = false;
+      $('#wheelResult').textContent = '🎉 ' + winner.name;
+      beep(880, 0.12, 0.2); beep(1318, 0.25, 0.2, 0.12);
+      const list = pickedList();
+      if (!list.includes(winner.id)) list.push(winner.id);
+      save(); renderPickIdle();
+    }, 4300);
+  }
 
   $('#pickGo').addEventListener('click', () => {
     if (picking) return;
-    const pool = pickPool();
+    const pool = pickEntries();
     if (!pool.length) { toast(state.pick.noRepeat ? '모두 한 번씩 뽑혔어요. 기록을 지우고 다시 해 주세요.' : '뽑을 학생이 없어요.'); return; }
+    if (state.pick.view === 'wheel') { spinWheel(pool); return; }
     const count = Math.min(state.pick.count, pool.length);
     if (count < state.pick.count) toast(`뽑을 수 있는 학생이 ${pool.length}명뿐이라 ${count}명만 뽑을게요.`);
     const winners = shuffle(pool).slice(0, count);
@@ -1012,7 +1079,8 @@
             picking = false;
             $('#pickGo').disabled = false;
             area.dataset.done = '1';
-            winners.forEach(w => { if (!state.pick.picked.includes(w.id)) state.pick.picked.push(w.id); });
+            const plist = pickedList();
+            winners.forEach(w => { if (!plist.includes(w.id)) plist.push(w.id); });
             save();
             renderPickIdle();
           }
@@ -1067,12 +1135,26 @@
   $('#timerPresets').innerHTML = PRESETS.map(s => `<button class="btn preset" data-sec="${s}">${presetLabel(s)}</button>`).join('');
   $('#timerSound').checked = state.timer.sound;
   $('#timerSound').addEventListener('change', e => { state.timer.sound = e.target.checked; save(); });
+  $('#timerWarn1').checked = !!state.timer.warn1;
+  $('#timerWarn1').addEventListener('change', e => { state.timer.warn1 = e.target.checked; save(); });
+  function timerStyleRender() {
+    const st = state.timer.style || 'ring';
+    $('.timer-wrap').classList.toggle('style-bar', st === 'bar');
+    $$('#timerStyle button').forEach(b => b.classList.toggle('on', b.dataset.st === st));
+  }
+  $('#timerStyle').addEventListener('click', e => {
+    const b = e.target.closest('[data-st]'); if (!b) return;
+    state.timer.style = b.dataset.st; save(); timerStyleRender();
+  });
+  timerStyleRender();
 
   function timerRender() {
     const rem = T.running ? (T.endAt - Date.now()) / 1000 : T.remaining;
     $('#timerText').textContent = fmt(rem);
     const ratio = T.total > 0 ? Math.max(0, Math.min(1, rem / T.total)) : 0;
     $('#timerRing').style.strokeDashoffset = RING_LEN * (1 - ratio);
+    $('#timerBarFill').style.width = (ratio * 100).toFixed(2) + '%';
+    $('#timerBarFill').classList.toggle('warn', rem <= 60 && rem > 0);
     $('#timerFace').classList.toggle('warn', rem <= 10 && rem > 0 && (T.running || T.remaining < T.total));
     $('#timerStart').textContent = T.running ? '⏸ 잠시 멈춤' : (T.remaining < T.total && T.remaining > 0 ? '▶ 이어서' : '▶ 시작');
     $$('#timerPresets .preset').forEach(b => b.classList.toggle('on', +b.dataset.sec === T.total));
@@ -1101,6 +1183,14 @@
   }
   function timerLoop() {
     if (!T.running) return;
+    const remNow = (T.endAt - Date.now()) / 1000;
+    // 1분 남았을 때 한 번 알림
+    if (state.timer.warn1 && T.total > 90 && remNow <= 60 && remNow > 58 && !T.warned) {
+      T.warned = true;
+      [0, 0.3].forEach(w => beep(784, 0.25, 0.3, w));
+      toast('⏰ 1분 남았어요!');
+    }
+    if (remNow > 61) T.warned = false;
     if (Date.now() >= T.endAt) {
       T.running = false; T.remaining = 0;
       clearInterval(T.tick);
@@ -1352,16 +1442,52 @@
       grid.innerHTML = '<div class="empty">학생이 없어요. 위에서 추가하거나 \'한꺼번에 넣기\'를 눌러 주세요.</div>';
     } else {
       grid.innerHTML = state.students.map((s, i) => `
-        <div class="roster-card${s.absent ? ' absent' : ''}" data-id="${s.id}">
+        <div class="roster-card${s.absent ? ' absent' : ''}${s.mark ? ' mark-' + MARK_CLS[s.mark] : ''}" data-id="${s.id}">
           <span class="no">${i + 1}</span>
           <input class="r-name" value="${esc(s.name)}" maxlength="20" aria-label="이름">
-          <button class="r-absent" title="오늘 결석">${s.absent ? '결석' : '출석'}</button>
+          <input class="r-birth" value="${esc(s.birth || '')}" maxlength="5" placeholder="생일" title="생일 (예: 3-15)" aria-label="생일">
+          <button class="r-absent" title="누를 때마다 결석 → 지각 → 조퇴 → 체험학습 → 출석">${s.mark || (s.absent ? '결석' : '출석')}</button>
           <button class="r-del" title="명단에서 지우기">✕</button>
         </div>`).join('');
     }
     updateBrand();
   }
+  // 출결 표시: 결석·조퇴·체험학습은 뽑기 등에서 빠져요
+  const dayKeyNow = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const MARKS = ['', '결석', '지각', '조퇴', '체험학습'];
+  const MARK_CLS = { '결석': 'absent', '지각': 'late', '조퇴': 'early', '체험학습': 'trip' };
+  function setMark(st, mark) {
+    st.mark = mark || '';
+    st.absent = mark === '결석' || mark === '조퇴' || mark === '체험학습';
+    if (!st.mark) delete st.mark;
+    state.markDay = dayKeyNow();
+  }
+  // 날짜가 바뀌면 출결 표시 지우기
+  function clearOldMarks() {
+    const today = dayKeyNow();
+    if (state.markDay && state.markDay !== today) {
+      state.students.forEach(s => { s.absent = false; delete s.mark; });
+      state.markDay = today; save();
+    }
+  }
+  clearOldMarks();
+  setInterval(clearOldMarks, 60000);
+  // "3/15" "0315" "2015-03-15" → "3-15"
+  function normBirth(t) {
+    t = String(t || '').trim();
+    let m = t.match(/^(?:\d{4}|\d{2})[-./년\s]+(\d{1,2})[-./월\s]+(\d{1,2})일?$/) || t.match(/^(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?$/) || t.match(/^(\d{2})(\d{2})$/);
+    if (!m) return null;
+    const mo = +m[1], d = +m[2];
+    return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${mo}-${d}` : null;
+  }
   $('#rosterGrid').addEventListener('change', e => {
+    if (e.target.classList.contains('r-birth')) {
+      const st = byId(+e.target.closest('.roster-card').dataset.id);
+      const v = e.target.value.trim();
+      if (!v) delete st.birth;
+      else { const b = normBirth(v); if (!b) { toast('생일은 3-15처럼 적어 주세요.'); e.target.value = st.birth || ''; return; } st.birth = b; e.target.value = b; }
+      save(); return;
+    }
     if (!e.target.classList.contains('r-name')) return;
     const st = byId(+e.target.closest('.roster-card').dataset.id);
     const v = e.target.value.trim();
@@ -1369,13 +1495,14 @@
     st.name = v; save();
   });
   $('#rosterGrid').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.classList.contains('r-name')) e.target.blur();
+    if (e.key === 'Enter' && (e.target.classList.contains('r-name') || e.target.classList.contains('r-birth'))) e.target.blur();
   });
   $('#rosterGrid').addEventListener('click', e => {
     const card = e.target.closest('.roster-card'); if (!card) return;
     const st = byId(+card.dataset.id);
     if (e.target.classList.contains('r-absent')) {
-      st.absent = !st.absent; save(); renderRoster();
+      const cur = st.mark || (st.absent ? '결석' : '');
+      setMark(st, MARKS[(MARKS.indexOf(cur) + 1) % MARKS.length]); save(); renderRoster();
     } else if (e.target.classList.contains('r-del')) {
       if (!confirm(`'${st.name}' 학생을 명단에서 지울까요?`)) return;
       state.students = state.students.filter(s => s.id !== st.id);
@@ -1394,25 +1521,37 @@
   }
   $('#rosterAdd').addEventListener('click', addStudent);
   $('#rosterNewName').addEventListener('keydown', e => { if (e.key === 'Enter') addStudent(); });
-  $('#rosterClearAbsent').addEventListener('click', () => { state.students.forEach(s => { s.absent = false; }); save(); renderRoster(); });
+  $('#rosterClearAbsent').addEventListener('click', () => { state.students.forEach(s => { s.absent = false; delete s.mark; }); save(); renderRoster(); });
 
   $('#rosterPasteBtn').addEventListener('click', () => {
     $('#rosterPaste').classList.toggle('hidden');
-    $('#rosterPasteText').value = state.students.map(s => s.name).join('\n');
+    $('#rosterPasteText').value = state.students.map((s, i) => `${i + 1}\t${s.name}${s.birth ? '\t' + s.birth : ''}`).join('\n');
     $('#rosterPasteText').focus();
   });
   $('#rosterPasteCancel').addEventListener('click', () => $('#rosterPaste').classList.add('hidden'));
   $('#rosterPasteApply').addEventListener('click', () => {
-    const names = $('#rosterPasteText').value.split(/\r?\n/)
-      .map(l => l.replace(/^\s*\d+\s*[.)번:\-]?\s*/, '').trim())
-      .filter(Boolean);
-    if (!names.length) { toast('이름이 없어요.'); return; }
+    // 줄마다 번호·이름·생일 (탭, 쉼표, 띄어쓰기로 나뉜 칸)
+    const rows = $('#rosterPasteText').value.split(/\r?\n/).map(l => {
+      const line = l.trim(); if (!line) return null;
+      const cells = line.split(/\t|,|\s{2,}/).map(x => x.trim()).filter(Boolean);
+      let parts = cells.length > 1 ? cells : line.split(/\s+/);
+      let birth = null, name = '';
+      parts.forEach(p => {
+        const b = normBirth(p);
+        if (b && !birth && (name || /\D/.test(p) || p.length === 4)) { birth = b; return; }
+        if (!name && /^\d+\s*[.)번:\-]?$/.test(p)) return;
+        if (!name) name = p.replace(/^\d+\s*[.)번:\-]\s*/, '');
+      });
+      return name ? { name, birth } : null;
+    }).filter(Boolean);
+    if (!rows.length) { toast('이름이 없어요.'); return; }
     // 이름이 같은 학생은 그대로 두어 자리·기록 유지
     const pool = state.students.slice();
-    const next = names.map(name => {
-      const i = pool.findIndex(s => s.name === name);
-      if (i >= 0) return pool.splice(i, 1)[0];
-      return { id: state.nextId++, name, absent: false };
+    const next = rows.map(r => {
+      const i = pool.findIndex(s => s.name === r.name);
+      const st = i >= 0 ? pool.splice(i, 1)[0] : { id: state.nextId++, name: r.name, absent: false };
+      if (r.birth) st.birth = r.birth;
+      return st;
     });
     state.students = next;
     const ids = new Set(next.map(s => s.id));
@@ -1462,6 +1601,82 @@
       inp.click();
     }
   });
+
+  // 새 학년 시작 · 모든 자료 지우기
+  function resetAll(keepSettings) {
+    const old = state, base = defaultState();
+    base.students = []; base.nextId = 1;
+    if (keepSettings) {
+      base.today.periods = old.today.periods;
+      base.today.lunch = old.today.lunch;
+      base.today.alarms = old.today.alarms;
+      base.today.morningTodo = old.today.morningTodo;
+      base.today.meal = { ...old.today.meal, days: {} };
+      base.roles.jobs = old.roles.jobs; base.roles.method = old.roles.method; base.roles.period = old.roles.period;
+      base.clean.areas = old.clean.areas; base.clean.mode = old.clean.mode;
+      ['rows', 'cols', 'desks', 'dutyList', 'keepOrder', 'teacherView'].forEach(k => { if (old.seats[k] !== undefined) base.seats[k] = old.seats[k]; });
+      base.seats.duty = old.seats.duty || {};
+      base.seats.rules = { ...old.seats.rules, apart: [], front: [] };
+      base.praise.reasons = old.praise.reasons; base.praise.coop = old.praise.coop;
+      base.praise.goal = { ...old.praise.goal, progress: 0 };
+      base.praise.groupCount = old.praise.groupCount; base.praise.showMinus = old.praise.showMinus; base.praise.reasonPop = old.praise.reasonPop;
+      base.signal = { ...old.signal, lamp: null, quietBest: { day: '', sec: 0 } };
+      base.timer = old.timer; base.ui = old.ui;
+      base.pick = { ...base.pick, count: old.pick.count, view: old.pick.view, unit: old.pick.unit, numOnly: old.pick.numOnly, excludeAbsent: old.pick.excludeAbsent };
+    }
+    state = base;
+    save();
+    seatsHardReset();
+    T.total = state.timer.total; T.remaining = T.total; timerRender();
+    showTab('roster');
+    updateBrand();
+  }
+  $('#rosterNewYear').addEventListener('click', () => {
+    if (!confirm('새 학년을 시작할까요?\n\n지워져요: 학생 명단, 자리, 점수, 역할, 청소·제출 기록, 시간표, 안내판 내용\n남아요: 교시 시간, 알람, 역할 목록, 청소 구역, 책상 모양, 칭찬 이유 같은 설정\n\n먼저 💾 백업 저장을 해 두면 안전해요.')) return;
+    if (!confirm('정말 시작할까요? 되돌릴 수 없어요. (설정 → 자동 백업에서 이전 날짜로 되돌릴 수는 있어요)')) return;
+    resetAll(true);
+    toast('새 학년을 시작했어요. 학생 명단을 넣어 주세요.');
+    $('#rosterPaste').classList.remove('hidden');
+    $('#rosterPasteText').value = '';
+  });
+  $('#rosterWipe').addEventListener('click', () => {
+    if (!confirm('이 컴퓨터에서 학생 이름과 모든 기록, 설정을 지울까요?\n학교를 옮기거나 컴퓨터를 넘겨줄 때 쓰세요.')) return;
+    if (!confirm('정말 모두 지울까요? 되돌릴 수 없어요.' + (hasApp ? '\n자동 백업 폴더의 파일은 남아 있으니 필요 없으면 설정 → 백업 폴더 열기에서 직접 지워 주세요.' : ''))) return;
+    resetAll(false);
+    toast('모든 자료를 지웠어요.');
+  });
+
+  // 메뉴 숨기기
+  function applyHiddenMenus() {
+    const hid = new Set((state.ui && state.ui.hidden) || []);
+    $$('.nav-btn').forEach(b => b.classList.toggle('hidden', hid.has(b.dataset.tab)));
+  }
+  function renderSetMenus() {
+    const hid = new Set(state.ui.hidden || []);
+    $('#setMenus').innerHTML = $$('.nav-btn').filter(b => b.dataset.tab !== 'roster').map(b =>
+      `<label class="check"><input type="checkbox" data-menu="${b.dataset.tab}" ${hid.has(b.dataset.tab) ? '' : 'checked'}> ${esc(b.textContent.trim())}</label>`).join('');
+    if (hasApp && window.helper.appVersion) window.helper.appVersion().then(v => { $('#verText').textContent = `지금 버전 ${v}`; });
+  }
+  $('#setMenus').addEventListener('change', e => {
+    const c = e.target.closest('[data-menu]'); if (!c) return;
+    const hid = new Set(state.ui.hidden || []);
+    if (c.checked) hid.delete(c.dataset.menu); else hid.add(c.dataset.menu);
+    state.ui.hidden = [...hid]; save(); applyHiddenMenus();
+  });
+  applyHiddenMenus();
+  // 새 버전 확인
+  const verNum = v => String(v || '0').split('.').map(n => parseInt(n, 10) || 0);
+  const verNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  $('#verCheck').addEventListener('click', async () => {
+    if (!hasApp || !window.helper.checkUpdate) return;
+    $('#verText').textContent = '확인하는 중…';
+    const r = await window.helper.checkUpdate();
+    if (!r.ok) { $('#verText').textContent = `지금 버전 ${r.current} · 확인하지 못했어요 (인터넷 연결을 확인해 주세요)`; return; }
+    const newer = verNewer(r.latest, r.current);
+    $('#verText').textContent = newer ? `새 버전 ${r.latest}이 나왔어요! (지금 ${r.current})` : `지금 버전 ${r.current} · 가장 새 버전이에요.`;
+    $('#verOpen').classList.toggle('hidden', !newer);
+  });
+  $('#verOpen').addEventListener('click', () => { if (hasApp && window.helper.openDownload) window.helper.openDownload(); });
 
   // =====================================================
   // 판서·확대
@@ -1568,6 +1783,7 @@
   }
   function openSettings() {
     $('#settingsModal').classList.remove('hidden');
+    renderSetMenus();
     refreshShortcutStatus();
     renderDataSettings();
   }
@@ -2048,7 +2264,8 @@
     { ico: '👥', name: '모둠 활동', desc: '모둠 친구들과 함께 해요', color: '#e8590c' },
     { ico: '✋', name: '손 들고 말하기', desc: '말하고 싶으면 손을 들어요', color: '#c2255c' }
   ];
-  const SG = state.signal;
+  // 자료를 통째로 바꿔도(백업 되돌리기, 새 학년) 늘 지금 자료를 가리키게
+  const SG = new Proxy({}, { get: (_, k) => state.signal[k], set: (_, k, v) => { state.signal[k] = v; return true; } });
   $('#sgActPick').innerHTML = ACTS.map((a, i) =>
     `<button class="act-btn" data-act="${i}" style="--c:${a.color}"><span>${a.ico}</span><i>${a.name}</i></button>`).join('');
 
@@ -2066,9 +2283,10 @@
     $('#sgNoise').classList.toggle('hidden', !SG.show.noise);
     $('.sg-side').classList.toggle('hidden', !SG.show.light && !SG.show.noise);
     $('#sgStage').classList.toggle('no-act', !SG.show.act);
-    $('#nzThreshold').value = SG.threshold;
+    $('#nzThreshold').value = nzTh();
     $('#nzBell').checked = SG.bell;
-    $('#nzLimit').style.left = SG.threshold + '%';
+    $('#nzLimit').style.left = nzTh() + '%';
+    $('#sgPie').style.setProperty('--c', (ACTS[SG.act] || ACTS[0]).color);
   }
   function setAct(i) {
     SG.act = i; save(); renderSignal();
@@ -2102,7 +2320,46 @@
 
   // ---------- 소음 측정기 ----------
   const NZ = { stream: null, ctx: null, analyser: null, buf: null, raf: 0, level: 0, overSince: 0, lastAlarm: 0, count: 0 };
-  $('#nzThreshold').addEventListener('input', e => { SG.threshold = +e.target.value; $('#nzLimit').style.left = SG.threshold + '%'; save(); });
+  // 활동마다 한계가 달라요 (모둠 활동은 크게, 조용히는 작게)
+  function nzTh() { const v = (SG.thresholds || {})[SG.act]; return v != null ? v : SG.threshold; }
+  $('#nzThreshold').addEventListener('input', e => {
+    SG.thresholds = SG.thresholds || {};
+    SG.thresholds[SG.act] = +e.target.value; $('#nzLimit').style.left = e.target.value + '%'; save();
+  });
+  $('#nzCalib').addEventListener('click', () => {
+    if (!NZ.stream) { toast('먼저 🎤 측정 시작을 눌러 주세요.'); return; }
+    NZ.calib = { until: performance.now() + 3000, sum: 0, n: 0 };
+    toast('3초 동안 조용히 해 주세요…');
+  });
+  const fmtSec = s => s >= 60 ? `${Math.floor(s / 60)}분 ${Math.floor(s % 60)}초` : `${Math.floor(s)}초`;
+  // 활동 시간: 줄어드는 원
+  const SGT = { endAt: 0, total: 0, iv: null };
+  function sgTimerRender() {
+    const pie = $('#sgPie');
+    if (!SGT.endAt) { pie.classList.add('hidden'); return; }
+    const rem = Math.max(0, (SGT.endAt - Date.now()) / 1000);
+    const r = SGT.total ? rem / SGT.total : 0;
+    pie.classList.remove('hidden');
+    pie.style.setProperty('--p', r.toFixed(4));
+    pie.style.setProperty('--s', (0.45 + 0.55 * r).toFixed(4));
+    $('#sgPieText').textContent = fmt(rem);
+    if (rem <= 0) {
+      clearInterval(SGT.iv); SGT.endAt = 0;
+      pie.classList.add('hidden');
+      endChime();
+      showBigAlert(`⏰ ${(ACTS[SG.act] || ACTS[0]).name} 시간 끝!`);
+    }
+  }
+  $('#sgTimer').addEventListener('click', e => {
+    const b = e.target.closest('[data-min]'); if (!b) return;
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    clearInterval(SGT.iv);
+    const m = +b.dataset.min;
+    if (!m) { SGT.endAt = 0; sgTimerRender(); return; }
+    SGT.total = m * 60; SGT.endAt = Date.now() + SGT.total * 1000;
+    SGT.iv = setInterval(sgTimerRender, 250);
+    sgTimerRender();
+  });
   $('#nzBell').addEventListener('change', e => { SG.bell = e.target.checked; save(); });
 
   async function nzStart() {
@@ -2120,7 +2377,7 @@
     NZ.analyser.fftSize = 2048;
     NZ.buf = new Float32Array(NZ.analyser.fftSize);
     src.connect(NZ.analyser);
-    NZ.count = 0; NZ.level = 0;
+    NZ.count = 0; NZ.level = 0; NZ.quietSince = performance.now(); NZ.calib = null;
     $('#nzCount').textContent = '';
     $('#nzStart').textContent = '⏹ 측정 멈춤';
     $('#sgNoise').classList.add('running');
@@ -2146,7 +2403,16 @@
     // -65dB(아주 조용) ~ -10dB(아주 시끄러움)을 0~100으로
     const target = Math.max(0, Math.min(100, (db + 65) / 55 * 100));
     NZ.level += (target - NZ.level) * (target > NZ.level ? 0.35 : 0.08);
-    const lv = NZ.level, th = SG.threshold;
+    const lv = NZ.level, th = nzTh();
+    if (NZ.calib) {
+      NZ.calib.sum += lv; NZ.calib.n++;
+      if (performance.now() >= NZ.calib.until) {
+        const avg = NZ.calib.sum / Math.max(1, NZ.calib.n);
+        const v = Math.round(Math.max(20, Math.min(100, avg + 25)));
+        SG.thresholds = SG.thresholds || {}; SG.thresholds[SG.act] = v; NZ.calib = null; save(); renderSignal();
+        toast(`'${(ACTS[SG.act] || ACTS[0]).name}' 한계를 ${v}로 맞췄어요.`);
+      }
+    }
     $('#nzFill').style.width = lv.toFixed(1) + '%';
     const ratio = lv / th;
     const face = ratio < 0.6 ? ['😊', '조용해요'] : ratio < 0.9 ? ['🙂', '적당해요'] : ratio < 1 ? ['😐', '조금 커요'] : ['😣', '너무 시끄러워요!'];
@@ -2155,10 +2421,22 @@
     $('#sgNoise').classList.toggle('loud', lv >= th);
     $('#nzFill').style.background = ratio < 0.6 ? '#40c057' : ratio < 1 ? '#fab005' : '#fa5252';
     const now = performance.now();
+    // 조용히 유지한 시간과 오늘 최고 기록
+    if (lv < th) {
+      const q = (now - NZ.quietSince) / 1000;
+      const day = dkey(new Date());
+      if (!SG.quietBest || SG.quietBest.day !== day) SG.quietBest = { day, sec: 0 };
+      if (q > SG.quietBest.sec + 1) { SG.quietBest.sec = Math.floor(q); if (Math.floor(q) % 10 === 0) save(); }
+      if (!NZ.lastQ || now - NZ.lastQ > 500) {
+        NZ.lastQ = now;
+        $('#nzQuiet').innerHTML = `🤫 조용히 유지 <b>${fmtSec(q)}</b> · 오늘 최고 ${fmtSec(SG.quietBest.sec)}`;
+      }
+    }
     if (lv >= th) {
       if (!NZ.overSince) NZ.overSince = now;
-      // 1초 넘게 계속 시끄러우면 알림 (4초에 한 번까지)
-      if (now - NZ.overSince > 1000 && now - NZ.lastAlarm > 4000) {
+      // 2초 넘게 계속 시끄러우면 알림 (4초에 한 번까지)
+      if (now - NZ.overSince > 2000) NZ.quietSince = now;
+      if (now - NZ.overSince > 2000 && now - NZ.lastAlarm > 4000) {
         NZ.lastAlarm = now; NZ.count++;
         $('#nzCount').textContent = `시끄러워진 횟수 ${NZ.count}번`;
         const box = $('#sgNoise'); box.classList.remove('alarm'); void box.offsetWidth; box.classList.add('alarm');
@@ -2199,12 +2477,15 @@
     $('#prReasons').innerHTML = '<span class="hint">칭찬 이유:</span>' + P.reasons.map(r =>
       `<button class="chip-btn${P.reason === r ? ' on' : ''}" data-reason="${esc(r)}">${esc(r)}</button>`).join('');
     // 목표
-    const g = P.goal;
-    const pct = Math.min(100, (g.progress / Math.max(1, g.target)) * 100);
-    $('#prGoalNum').textContent = `${g.progress} / ${g.target}점`;
-    $('#prGoalReward2').textContent = g.reward ? `→ ${g.reward}` : '';
+    const g = P.goal, gi = goalNow();
+    const pct = Math.min(100, (g.progress / Math.max(1, gi.target)) * 100);
+    $('#prGoalNum').textContent = `${g.progress} / ${gi.target}점${gi.step ? ` (${gi.step}단계)` : ''}`;
+    $('#prGoalReward2').textContent = gi.reward ? `→ ${gi.reward}` : '';
     $('#prGoalFill').style.width = pct + '%';
-    $('#prGoal').classList.toggle('done', g.progress >= g.target);
+    $('#prGoal').classList.toggle('done', g.progress >= gi.target);
+    const stg = goalStages(), top = stg.length ? stg[stg.length - 1].at : 0;
+    $('#prGoal .pr-goal-track').innerHTML = `<div class="pr-goal-fill" id="prGoalFill" style="width:${pct}%"></div>` +
+      (stg.length > 1 ? stg.slice(0, -1).filter(s => s.at < gi.target).map(s => `<i class="pr-stage-mark" style="left:${(s.at / gi.target * 100).toFixed(1)}%" title="${esc(s.reward)}">${s.at}</i>`).join('') : '');
     // 카드
     let items;
     if (goalOnly) {
@@ -2236,6 +2517,46 @@
     $('#prLog').innerHTML = recent.length ? '최근: ' + recent.join('') : '';
   }
 
+  // 단계 목표
+  function goalStages() {
+    return (PR().goal.stages || []).filter(s => s.at > 0).sort((x, y) => x.at - y.at);
+  }
+  function goalNow() {
+    const g = PR().goal, st = goalStages();
+    if (!st.length) return { target: g.target, reward: g.reward, step: 0 };
+    let k = st.findIndex(s => s.at > g.progress);
+    if (k < 0) k = st.length - 1;
+    return { target: st[k].at, reward: st[k].reward, step: k + 1 };
+  }
+  // 이번에 넘어선 목표 (없으면 null)
+  function goalCrossed(before, after) {
+    const st = goalStages();
+    const list = st.length ? st : [{ at: PR().goal.target, reward: PR().goal.reward }];
+    return list.filter(s => before < s.at && after >= s.at).pop() || null;
+  }
+  function praisePop(kind, key) {
+    const P = PR();
+    if (!P.reason || P.reasonPop === false) return;
+    const who = kind === 's' ? nameOf(key) : groupName(key);
+    const pop = $('#prPop');
+    pop.innerHTML = `👏 <b>${esc(who)}</b><br>'${esc(P.reason)}' 칭찬해요!`;
+    pop.classList.remove('hidden', 'show'); void pop.offsetWidth; pop.classList.add('show');
+    clearTimeout(praisePop.t);
+    praisePop.t = setTimeout(() => pop.classList.add('hidden'), 1800);
+  }
+  function renderPraiseStatus() {
+    const P = PR();
+    const last = {};
+    P.log.forEach(l => { if (l.kind === 's' && l.d > 0) last[l.key] = l.t; });
+    const day = 86400000;
+    const rows = state.students.map(st => ({ st, score: P.scores[st.id] || 0, last: last[st.id] || 0 }))
+      .sort((x, y) => x.score - y.score || x.last - y.last);
+    $('#prStatus').innerHTML = rows.length ? rows.map((r, i) => {
+      const ago = r.last ? Math.floor((Date.now() - r.last) / day) : null;
+      const when = ago == null ? '기록 없음' : ago === 0 ? '오늘' : `${ago}일 전`;
+      return `<div class="ps-row${i < 5 ? ' low' : ''}"><span>${stNo(r.st.id)}. ${esc(r.st.name)}</span><b>${r.score}점</b><small>마지막 칭찬 ${when}</small></div>`;
+    }).join('') : '<div class="hint">학생이 없어요.</div>';
+  }
   function floatText(card, text, minus) {
     if (!card) return;
     const f = document.createElement('div');
@@ -2264,13 +2585,16 @@
     const card = $(`#prGrid .pr-card[data-key="${key}"]`);
     floatText(card, d > 0 ? `+${d}${P.reason ? ' ' + P.reason : ''}` : `${d}`, d < 0);
     if (d > 0) {
+      praisePop(kind, key);
       beep(1318, 0.12, 0.2); beep(1760, 0.18, 0.18, 0.08);
       if (newScore % 10 === 0) { card && card.classList.add('medal'); beep(2093, 0.3, 0.2, 0.2); }
     }
-    if (before < P.goal.target && P.goal.progress >= P.goal.target) celebrate();
+    const hit = goalCrossed(before, P.goal.progress);
+    if (hit) celebrate(hit.reward);
   }
-  function celebrate() {
+  function celebrate(reward) {
     const P = PR();
+    if (reward === undefined) reward = P.goal.reward;
     const host = document.fullscreenElement || document.body;
     const box = document.createElement('div');
     box.className = 'confetti';
@@ -2286,7 +2610,7 @@
     }
     const msg = document.createElement('div');
     msg.className = 'confetti-msg';
-    msg.innerHTML = `🎉 목표 달성! 🎉${P.goal.reward ? `<small>${esc(P.goal.reward)}</small>` : ''}`;
+    msg.innerHTML = `🎉 목표 달성! 🎉${reward ? `<small>${esc(reward)}</small>` : ''}`;
     box.appendChild(msg);
     host.appendChild(box);
     [0, 0.15, 0.3, 0.5].forEach((w, i) => beep([1047, 1319, 1568, 2093][i], 0.35, 0.25, w));
@@ -2330,7 +2654,8 @@
     save(); renderPraise();
     $$('#prGrid .pr-card').forEach(c => { if (!c.classList.contains('absent')) floatText(c, '+1'); });
     [0, 0.1, 0.2].forEach((w, i) => beep([1047, 1319, 1568][i], 0.2, 0.2, w));
-    if (before < P.goal.target && P.goal.progress >= P.goal.target) celebrate();
+    const hit = goalCrossed(before, P.goal.progress);
+    if (hit) celebrate(hit.reward);
   });
   $('#prUndo').addEventListener('click', () => {
     const P = PR();
@@ -2356,6 +2681,9 @@
     const P = PR();
     $('#prCoop').checked = P.coop !== false;
     $('#prShowMinus').checked = !!P.showMinus;
+    $('#prReasonPop').checked = P.reasonPop !== false;
+    if (document.activeElement !== $('#prStages')) $('#prStages').value = (P.goal.stages || []).map(s => `${s.at} ${s.reward}`.trim()).join('\n');
+    renderPraiseStatus();
     $('#prGoalTarget').value = P.goal.target;
     $('#prGoalReward').value = P.goal.reward;
     $('#prReasonsIn').value = P.reasons.join(', ');
@@ -2369,6 +2697,14 @@
   $('#prSetupDone').addEventListener('click', () => { $('#prSetup').classList.add('hidden'); renderPraise(); });
   $('#prCoop').addEventListener('change', e => { PR().coop = e.target.checked; save(); renderPraise(); });
   $('#prShowMinus').addEventListener('change', e => { PR().showMinus = e.target.checked; save(); renderPraise(); });
+  $('#prReasonPop').addEventListener('change', e => { PR().reasonPop = e.target.checked; save(); });
+  $('#prStages').addEventListener('change', e => {
+    PR().goal.stages = e.target.value.split(/\r?\n/).map(l => {
+      const m = l.trim().match(/^(\d+)\s*(?:점)?\s*[:\-]?\s*(.*)$/);
+      return m ? { at: +m[1], reward: m[2].trim() } : null;
+    }).filter(s => s && s.at > 0).slice(0, 10);
+    save(); renderPraise();
+  });
   $('#prGoalTarget').addEventListener('change', e => { PR().goal.target = Math.max(5, +e.target.value || 100); save(); renderPraise(); });
   $('#prGoalReward').addEventListener('input', e => { PR().goal.reward = e.target.value; save(); renderPraise(); });
   $('#prGoalReset').addEventListener('click', () => {
