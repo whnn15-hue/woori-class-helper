@@ -191,12 +191,14 @@
     const tool = (e.pointerType === 'pen' && (e.buttons & 32)) ? 'eraser' : pen.tool;
     const p = [e.clientX, e.clientY];
     current = { tool, color: pen.color, w: pen.w, pts: [p], p1: p, p2: p, id: e.pointerId };
+    penShape(current, e);
     if (tool === 'eraser') drawAction(inkx, current);
     else drawAction(livex, current);
   });
   live.addEventListener('pointermove', e => {
     if (!current || e.pointerId !== current.id) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    penShape(current, e);
     const isFree = current.tool === 'pen' || current.tool === 'hl' || current.tool === 'eraser';
     if (isFree) {
       for (const ev of evs) {
@@ -206,7 +208,7 @@
     } else {
       let x = e.clientX, y = e.clientY;
       // Shift: 직선은 수평·수직·45도, 도형은 정사각형·정원
-      if (e.shiftKey) {
+      if (e.shiftKey && !current.fromPen) {
         const [x1, y1] = current.p1;
         if (current.tool === 'line' || current.tool === 'arrow') {
           const ang = Math.round(Math.atan2(y - y1, x - x1) / (Math.PI / 4)) * (Math.PI / 4);
@@ -228,12 +230,21 @@
       drawAction(livex, current);
     }
   });
+  // 펜·형광펜으로 쓰다가 Ctrl을 누르면 네모, Shift를 누르면 화살표
+  function penShape(a, e) {
+    if (a.tool !== 'pen' && a.tool !== 'hl' && !a.fromPen) return;
+    const want = e.ctrlKey ? 'rect' : e.shiftKey ? 'arrow' : null;
+    if (!want || a.tool === want) return;
+    if (!a.fromPen) { a.fromPen = a.tool; a.p1 = a.pts[0]; }
+    a.tool = want;
+    a.p2 = [e.clientX, e.clientY];
+  }
   function finish(e) {
     if (!current || (e && e.pointerId !== current.id)) return;
     const a = current;
     current = null;
     clearLive();
-    delete a.id;
+    delete a.id; delete a.fromPen;
     if (a.tool === 'pen' || a.tool === 'hl' || a.tool === 'eraser') delete a.p1, delete a.p2;
     else delete a.pts;
     actions.push(a);
