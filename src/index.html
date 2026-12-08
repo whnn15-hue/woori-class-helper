@@ -131,9 +131,9 @@
         </div>
         <div class="sg-side">
           <div class="sg-light" id="sgLight">
-            <button class="lamp red" data-lamp="red"><span></span><i>멈춰요</i></button>
-            <button class="lamp yellow" data-lamp="yellow"><span></span><i>마무리해요</i></button>
-            <button class="lamp green" data-lamp="green"><span></span><i>시작해요</i></button>
+            <button class="lamp red" data-lamp="red"><span></span><i>멈춤</i></button>
+            <button class="lamp yellow" data-lamp="yellow"><span></span><i>준비</i></button>
+            <button class="lamp green" data-lamp="green"><span></span><i>시작</i></button>
           </div>
           <div class="sg-noise" id="sgNoise">
             <div class="nz-head"><span class="nz-face" id="nzFace">🎤</span><b id="nzLabel">소음 측정기</b></div>
@@ -453,11 +453,11 @@
 </div>
 
 <!-- 알림 -->
-<!-- 디자인 필요: 설정 창 -->
+<!-- 설정 창 -->
 <div class="modal hidden" id="settingsModal">
-  <div class="modal-box">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-head">
-      <h2>⚙️ 설정</h2>
+      <h2 id="settingsTitle">설정</h2>
       <button class="btn ghost" id="settingsClose">닫기</button>
     </div>
 
@@ -465,13 +465,13 @@
       <h3>🖍️ 판서·확대 단축키</h3>
       <p class="hint">칸을 누른 다음 쓰고 싶은 키를 함께 누르세요. 예: Ctrl+Alt+1</p>
       <div class="set-row">
-        <label>화면 확대</label>
-        <button class="key-in" data-key="zoom"></button>
+        <label id="zoomKeyLabel" for="zoomKey">화면 확대</label>
+        <button class="key-in" id="zoomKey" aria-labelledby="zoomKeyLabel zoomKey" data-key="zoom"></button>
         <span class="set-status" id="scStZoom"></span>
       </div>
       <div class="set-row">
-        <label>화면 판서</label>
-        <button class="key-in" data-key="draw"></button>
+        <label id="drawKeyLabel" for="drawKey">화면 판서</label>
+        <button class="key-in" id="drawKey" aria-labelledby="drawKeyLabel drawKey" data-key="draw"></button>
         <span class="set-status" id="scStDraw"></span>
       </div>
       <div class="set-row">

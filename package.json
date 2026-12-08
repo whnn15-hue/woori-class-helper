@@ -34,7 +34,7 @@
           ]
         }
       ],
-      "signAndEditExecutable": false
+      "icon": "build/icon.ico"
     },
     "electronLanguages": [
       "ko",
