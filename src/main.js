@@ -219,6 +219,18 @@ ipcMain.handle('overlay:save', async (_e, dataUrl) => {
   return { ok: true, path: result.filePath };
 });
 
+// ---------- 글자 파일 저장 (엑셀 CSV 등) ----------
+ipcMain.handle('file:saveText', async (_e, name, text, label, ext) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: '파일 저장',
+    defaultPath: path.join(app.getPath('documents'), String(name).replace(/[\\/:*?"<>|]/g, '_')),
+    filters: [{ name: label || '파일', extensions: [ext || 'txt'] }]
+  });
+  if (result.canceled || !result.filePath) return { ok: false };
+  fs.writeFileSync(result.filePath, text, 'utf8');
+  return { ok: true, path: result.filePath };
+});
+
 // ---------- 명단 백업 파일 ----------
 ipcMain.handle('backup:save', async (_e, json) => {
   const stamp = new Date().toISOString().slice(0, 10);

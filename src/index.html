@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>우리반 도우미</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="features.css">
 </head>
 <body>
 <div class="app">
@@ -259,9 +260,54 @@
           <button class="btn ghost" id="seatClearAll">모두 비우기</button>
         </div>
         <div class="se-group">
+          <div class="seg" id="seatEditMode">
+            <button data-em="desk" class="on">🪑 책상 놓기</button>
+            <button data-em="duty">🧹 청소·역할 붙이기</button>
+          </div>
+          <label class="check"><input type="checkbox" id="seatKeepOrder"> 모양을 바꿀 때 앉은 순서 그대로</label>
+          <button class="btn ghost" id="seatRulesBtn">🔒 자리 조건</button>
+        </div>
+        <div class="se-group">
           <span class="hint" id="seatEditInfo">칸을 누르면 책상을 놓거나 뺄 수 있어요.</span>
           <button class="btn primary" id="seatEditDone">배치 끝</button>
         </div>
+        <!-- 디자인 필요: 청소·역할 고르는 줄 -->
+        <div class="se-duty hidden" id="seatDutyBar">
+          <div class="se-duty-list" id="seatDutyList"></div>
+          <div class="se-group">
+            <input type="text" id="seatDutyNew" maxlength="16" placeholder="새 청소 구역·역할">
+            <button class="btn ghost" id="seatDutyAdd">＋ 추가</button>
+            <button class="btn ghost" id="seatDutyRemove">고른 것 목록에서 지우기</button>
+            <button class="btn ghost" id="seatDutyClear">책상에서 모두 떼기</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 디자인 필요: 자리 조건 (선생님만 보는 곳, 학생 화면에 띄우지 않기) -->
+      <div class="seat-rules hidden" id="seatRules">
+        <div class="setup-cols">
+          <div class="pr-setup-col">
+            <h3>👫 짝 기록</h3>
+            <label class="field">최근 <select id="ruleHistory"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select> 번 동안 붙어 앉은 친구는 피하기</label>
+            <div class="hint">앞뒤, 옆자리를 모두 살펴요.</div>
+            <label class="check"><input type="checkbox" id="ruleSame"> 지난번과 같은 자리 피하기</label>
+          </div>
+          <div class="pr-setup-col">
+            <h3>↔️ 떼어 앉힐 학생</h3>
+            <div class="row-gap">
+              <select class="sel" id="ruleApartA"></select>
+              <select class="sel" id="ruleApartB"></select>
+              <button class="btn ghost" id="ruleApartAdd">추가</button>
+            </div>
+            <div class="hint">대각선까지 붙지 않게 해요.</div>
+            <div id="ruleApartList"></div>
+          </div>
+          <div class="pr-setup-col wide">
+            <h3>👀 앞쪽 두 줄에 앉을 학생</h3>
+            <div class="rule-front" id="ruleFront"></div>
+          </div>
+        </div>
+        <div class="row-gap"><span class="hint">조건은 자리 바꾸기 화면에 보이지 않아요.</span><button class="btn primary" id="seatRulesDone">조건 닫기</button></div>
       </div>
 
       <div class="seat3d-wrap" id="seatWrap">
@@ -288,6 +334,7 @@
           <button class="btn ghost" id="seatUnfix">고정 모두 풀기</button>
           <button class="btn ghost" id="seatUndo">이전 자리로</button>
           <button class="btn ghost" id="seatPrint">🖨️ 인쇄</button>
+          <button class="btn ghost" id="seatExport">📄 엑셀로 저장</button>
         </div>
       </div>
     </section>
@@ -359,12 +406,16 @@
       <header class="tab-head">
         <div>
           <h1>청소 당번</h1>
-          <p class="hint">한 달 동안 요일마다 맡을 구역을 정해요. 지난달과 같은 요일·구역은 피해서 배정해요.</p>
+          <p class="hint">요일별로 한 달 당번을 정하거나, 자리 바꾸기에서 책상마다 붙인 청소 구역을 그대로 쓸 수 있어요.</p>
         </div>
         <div class="head-actions">
-          <label class="field">달 <input type="month" id="cleanMonth"></label>
-          <button class="btn ghost" id="cleanAreasBtn">구역 설정</button>
-          <button class="btn primary big" id="cleanMake">🧹 배정하기</button>
+          <div class="seg" id="cleanMode">
+            <button data-cm="week" class="on">📅 요일별 자동 배정</button>
+            <button data-cm="seat">🪑 자리마다 구역</button>
+          </div>
+          <label class="field clean-week-only">달 <input type="month" id="cleanMonth"></label>
+          <button class="btn ghost clean-week-only" id="cleanAreasBtn">구역 설정</button>
+          <button class="btn primary big clean-week-only" id="cleanMake">🧹 배정하기</button>
           <button class="btn ghost" id="cleanPrint">🖨️ 인쇄</button>
         </div>
       </header>

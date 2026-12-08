@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('helper', {
   captureScreen: () => ipcRenderer.invoke('overlay:capture'),
   onOverlayHidden: cb => ipcRenderer.on('overlay:hidden', () => cb()),
   // 백업
+  saveTextFile: (name, text, label, ext) => ipcRenderer.invoke('file:saveText', name, text, label, ext),
   saveBackup: json => ipcRenderer.invoke('backup:save', json),
   loadBackup: () => ipcRenderer.invoke('backup:load'),
   shortcutStatus: () => ipcRenderer.invoke('app:shortcuts'),
