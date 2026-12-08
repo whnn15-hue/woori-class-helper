@@ -230,6 +230,7 @@
         </div>
         <div class="head-actions">
           <button class="btn ghost" id="seatEditBtn">🛠️ 자리 배치</button>
+          <button class="btn ghost" id="seatFull">⛶ 크게 보기</button>
           <button class="btn ghost" id="seatView">교사 시점으로 보기</button>
           <button class="btn ghost" id="seatAllAtOnce">⚡ 한 번에 바꾸기</button>
           <button class="btn primary big" id="seatShuffle">🎲 한 명씩 앉히기</button>
@@ -259,11 +260,12 @@
       <div class="seat3d-wrap" id="seatWrap">
         <div class="seat3d-stage" id="seatStage">
           <div class="room" id="seatRoom">
+            <div class="class-wall"><div class="board3d">칠판</div></div>
             <div class="room-floor" id="seatFloor"></div>
           </div>
         </div>
         <div class="seat-session hidden" id="seatSession">
-          <div class="ss-count" id="seatRemain"></div>
+          <div class="ss-count" id="seatRemain" aria-live="polite"></div>
           <button class="btn primary big" id="seatNext">다음 ▶</button>
           <button class="btn ghost" id="seatRest">남은 학생 모두 앉히기</button>
         </div>
