@@ -16,18 +16,22 @@
   .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: #455b83; }
   .bar i { display: block; height: 100%; background: #a7e6cb; width: 100%; transition: width .2s linear; }
   .time {
-    flex: 1; display: flex; align-items: center; justify-content: center;
-    font-size: min(30vw, 62vh); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px;
+    flex: 1; display: flex; align-items: center; justify-content: center; padding-right: 56px;
+    font-size: min(24vw, 56vh); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px;
   }
   .warn .time { color: #ffdc83; }
   .done { background: #8e3642; }
-  .ctrl { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; -webkit-app-region: no-drag; opacity: .85; transition: opacity .15s; }
+  .ctrl { position: absolute; top: 50%; transform: translateY(-50%); right: 6px; display: flex; flex-direction: column; gap: 4px; -webkit-app-region: no-drag; opacity: .85; transition: opacity .15s; }
   body:hover .ctrl, .ctrl:focus-within { opacity: 1; }
   button {
     border: 0; border-radius: 6px; background: #405781; color: #fff; font-size: 13px;
-    padding: 4px 8px; cursor: pointer; font-family: inherit;
+    min-width: 44px; min-height: 44px; padding: 4px 8px; cursor: pointer; font-family: inherit;
   }
   button:hover { background: #526c9a; }
+  @media (max-height: 100px) {
+    .ctrl { flex-direction: row; }
+    .time { padding-right: 104px; font-size: min(20vw, 56vh); }
+  }
 </style>
 </head>
 <body>

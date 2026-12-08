@@ -40,7 +40,7 @@
           ]
         }
       ],
-      "signAndEditExecutable": false
+      "icon": "build/icon.ico"
     },
     "electronLanguages": [
       "ko",
@@ -58,7 +58,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "우리반 도우미",
-      "artifactName": "우리반도우미-설치-${version}.${ext}"
+      "artifactName": "우리반도우미-설치-${version}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     }
   }
 }

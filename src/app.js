@@ -464,6 +464,7 @@
     if (!scene || !seatStage.clientHeight || !seatStage.clientWidth) return;
     const scale = Math.min((seatStage.clientWidth - 18) / scene.width,
       (seatStage.clientHeight - 18) / scene.height);
+    room.style.setProperty('--seat-hit', (44.1 / scale) + 'px');
     room.style.transform = 'translate(-50%, -50%) scale(' + scale + ')';
   }
   new ResizeObserver(fitRoom).observe(seatStage);
@@ -478,6 +479,8 @@
     normalizeSeats();
     const S = SS();
     scene = measureRoom();
+    // 터치 가능한 책상은 인접한 줄과 누름 영역이 겹치지 않게 합니다.
+    seatStage.style.minHeight = activity ? '' : Math.ceil(scene.height * 44.1 / ROW_DEPTH + 18) + 'px';
     room.style.width = scene.width + 'px';
     room.style.height = scene.height + 'px';
     room.style.setProperty('--wall-y', (S.teacherView ? scene.depth + scene.floorTop : 0) + 'px');
@@ -1784,10 +1787,17 @@
   function openSettings() {
     $('#settingsModal').classList.remove('hidden');
     renderSetMenus();
+    $('.app').inert = true;
+    $('#settingsClose').focus();
     refreshShortcutStatus();
     renderDataSettings();
   }
-  function closeSettings() { stopListening(); $('#settingsModal').classList.add('hidden'); }
+  function closeSettings() {
+    stopListening();
+    $('#settingsModal').classList.add('hidden');
+    $('.app').inert = false;
+    $('#settingsBtn').focus();
+  }
   $('#settingsBtn').addEventListener('click', openSettings);
   $('#settingsClose').addEventListener('click', closeSettings);
   $('#settingsModal').addEventListener('click', e => { if (e.target.id === 'settingsModal') closeSettings(); });
@@ -2273,8 +2283,14 @@
     const a = ACTS[SG.act] || ACTS[0];
     $('#sgActMain').innerHTML = `<div class="act-ico">${a.ico}</div><div class="act-name">${a.name}</div><div class="act-desc">${a.desc}</div>`;
     $('#sgActMain').style.setProperty('--c', a.color);
-    $$('.act-btn').forEach(b => b.classList.toggle('on', +b.dataset.act === SG.act));
-    $$('.lamp').forEach(l => l.classList.toggle('on', l.dataset.lamp === SG.lamp));
+    $$('.act-btn').forEach(b => {
+      const on = b.classList.toggle('on', +b.dataset.act === SG.act);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    $$('.lamp').forEach(l => {
+      const on = l.classList.toggle('on', l.dataset.lamp === SG.lamp);
+      l.setAttribute('aria-pressed', String(on));
+    });
     $('#sgShowAct').checked = SG.show.act;
     $('#sgShowLight').checked = SG.show.light;
     $('#sgShowNoise').checked = SG.show.noise;
@@ -2590,7 +2606,7 @@
       if (newScore % 10 === 0) { card && card.classList.add('medal'); beep(2093, 0.3, 0.2, 0.2); }
     }
     const hit = goalCrossed(before, P.goal.progress);
-    if (hit) celebrate(hit.reward);
+    if (hit) { $('#prPop').classList.add('hidden'); celebrate(hit.reward); }
   }
   function celebrate(reward) {
     const P = PR();
