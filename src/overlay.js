@@ -14,7 +14,7 @@
   let shot = null;            // 찍은 화면 그림
   let crop = null;            // 판서 배경으로 쓸 화면 부분 {sx, sy, sw, sh}
   let mode = 'zoom';
-  let bgMode = 'screen';
+  let bgMode = 'live';
 
   const pen = { tool: 'pen', color: COLORS[0], w: 1 };
   const actions = [];         // 되돌리기를 위한 기록
@@ -90,7 +90,16 @@
   // =====================================================
   // 판서
   // =====================================================
+  function clearBg() {
+    bgx.save(); bgx.setTransform(1, 0, 0, 1, 0, 0); bgx.clearRect(0, 0, bg.width, bg.height); bgx.restore();
+  }
   function drawBg() {
+    if (bgMode === 'live') {
+      // 거의 투명하게 칠해 두어야 Windows에서 클릭이 아래 창으로 새지 않는다
+      clearBg();
+      bgx.fillStyle = 'rgba(255,255,255,0.012)'; bgx.fillRect(0, 0, W, H);
+      return;
+    }
     if (bgMode === 'white') { bgx.fillStyle = '#ffffff'; bgx.fillRect(0, 0, W, H); return; }
     if (bgMode === 'board') {
       bgx.fillStyle = BOARD; bgx.fillRect(0, 0, W, H);
@@ -259,7 +268,17 @@
     document.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === c));
     if (pen.tool === 'eraser') setTool('pen');
   }
-  function setBg(m) {
+  async function freezeScreen() {
+    if (!hasApp || !window.helper.captureScreen) return false;
+    const url = await window.helper.captureScreen();
+    if (!url) { msg('화면을 찍지 못했어요.'); return false; }
+    await new Promise(res => { const img = new Image(); img.onload = () => { shot = img; crop = null; res(); }; img.onerror = res; img.src = url; });
+    return !!shot;
+  }
+  async function setBg(m) {
+    if (m === 'screen' && bgMode !== 'screen') {
+      if (!(await freezeScreen()) && !shot) { msg('화면을 멈추지 못했어요.'); return; }
+    }
     bgMode = m;
     document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === m));
     // 어두운 칠판에서 검정 펜이면 흰색으로, 흰 화면에서 흰 펜이면 검정으로
@@ -279,12 +298,20 @@
   $('#undo').addEventListener('click', undo);
   $('#clear').addEventListener('click', clearAll);
   $('#close').addEventListener('click', close);
-  $('#toZoom').addEventListener('click', () => {
+  $('#toZoom').addEventListener('click', async () => {
+    if (bgMode !== 'screen' || !shot) await freezeScreen();
     if (!shot) { msg('화면을 찍지 못해서 확대를 쓸 수 없어요.'); return; }
     setMode('zoom');
   });
   $('#moveBar').addEventListener('click', () => $('#toolbar').classList.toggle('top'));
   $('#save').addEventListener('click', async () => {
+    if (bgMode === 'live' && hasApp) {
+      // 투명 상태에서는 아래 화면을 찍어 그림 뒤에 깔기
+      const tb = $('#toolbar'); tb.style.visibility = 'hidden'; ink.style.visibility = 'hidden';
+      await freezeScreen();
+      tb.style.visibility = ''; ink.style.visibility = '';
+      if (shot) { bgMode = 'screen'; document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === 'screen')); drawBg(); }
+    }
     const out = document.createElement('canvas');
     out.width = bg.width; out.height = bg.height;
     const o = out.getContext('2d');
@@ -304,6 +331,8 @@
     if (m === 'draw' && mode === 'zoom') {
       // 확대한 그대로 멈추고 판서
       crop = Z.level > 1.01 ? zoomCrop(Z.level, Z.mx, Z.my) : null;
+      bgMode = 'screen';
+      document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === 'screen'));
     }
     if (m === 'zoom') { crop = null; }
     mode = m;
@@ -333,16 +362,23 @@
   });
 
   // ---------- 시작 ----------
+  function resetAll() {
+    mode = null;
+    actions.length = 0; current = null;
+    shot = null; crop = null;
+    Z.level = 2; Z.target = 2;
+    bgMode = 'live';
+    document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === 'live'));
+    $('#toolbar').classList.remove('top');
+    clearLive();
+  }
   function start(data) {
+    resetAll();
     resize();
     Z.mx = data.cursor ? data.cursor.x : W / 2;
     Z.my = data.cursor ? data.cursor.y : H / 2;
     const go = () => {
-      if (!shot) {
-        bgMode = 'white';
-        setBg('white');
-        msg('화면을 찍지 못해서 흰 화면으로 시작해요.');
-      }
+      if (data.mode === 'zoom' && !shot) msg('화면을 찍지 못해서 판서로 시작해요.');
       setMode(data.mode);
     };
     if (data.image) {
@@ -355,7 +391,11 @@
 
   if (hasApp) {
     window.helper.onOverlayInit(start);
-    window.helper.onOverlayMode(m => setMode(m));
+    window.helper.onOverlayMode(async m => {
+      if (m === 'zoom' && !shot) await freezeScreen();
+      setMode(m);
+    });
+    window.helper.onOverlayHidden(() => { resetAll(); redrawInk(); clearBg(); });
   } else {
     // 브라우저에서 미리 보기용: ?img=주소&mode=draw
     const q = new URLSearchParams(location.search);

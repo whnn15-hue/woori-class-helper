@@ -1,12 +1,12 @@
 {
   "name": "woori-class-helper",
   "productName": "우리반도우미",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "교사용 학급 도우미: 자리 바꾸기, 랜덤 뽑기, 타이머, 청소 당번, 학생 명단, 판서·확대",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win zip --x64"
+    "dist:win": "electron-builder --win portable --x64"
   },
   "author": "우리반",
   "license": "UNLICENSED",
@@ -17,12 +17,33 @@
   "build": {
     "appId": "kr.school.woori-class-helper",
     "productName": "우리반도우미",
-    "artifactName": "우리반도우미-${version}-윈도우.${ext}",
-    "files": ["src/**/*", "package.json"],
-    "directories": { "output": "dist" },
+    "artifactName": "우리반도우미-${version}.${ext}",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "win": {
-      "target": [{ "target": "zip", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "signAndEditExecutable": false
+    },
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "portable": {
+      "artifactName": "우리반도우미-${version}.exe",
+      "unpackDirName": "woori-class-helper"
     }
   }
 }

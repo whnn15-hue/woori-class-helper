@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('helper', {
   onOverlayInit: cb => ipcRenderer.on('overlay:init', (_e, d) => cb(d)),
   onOverlayMode: cb => ipcRenderer.on('overlay:mode', (_e, m) => cb(m)),
   saveDrawing: dataUrl => ipcRenderer.invoke('overlay:save', dataUrl),
+  captureScreen: () => ipcRenderer.invoke('overlay:capture'),
+  onOverlayHidden: cb => ipcRenderer.on('overlay:hidden', () => cb()),
   // 백업
   saveBackup: json => ipcRenderer.invoke('backup:save', json),
   loadBackup: () => ipcRenderer.invoke('backup:load'),

@@ -40,6 +40,9 @@ function createMainWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
     if (miniTimerWindow) miniTimerWindow.close();
+    // 숨겨 둔 판서 창까지 닫아야 프로그램이 끝난다
+    quitting = true;
+    if (overlayWindow) overlayWindow.close();
   });
 }
 
@@ -89,6 +92,9 @@ ipcMain.on('timer:mini-close', (_e, state) => {
 });
 
 // ---------- 판서·확대 오버레이 ----------
+// 창은 미리 만들어 숨겨 두고, 단축키를 누르면 보여 주기만 한다.
+let quitting = false;
+
 async function captureDisplay(display) {
   const scale = display.scaleFactor || 1;
   const size = {
@@ -102,71 +108,97 @@ async function captureDisplay(display) {
   return match.thumbnail.toDataURL();
 }
 
-async function openOverlay(mode) {
+function createOverlayWindow() {
+  overlayWindow = new BrowserWindow({
+    width: 800,
+    height: 600,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false
+    }
+  });
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  overlayWindow.loadFile(path.join(__dirname, 'overlay.html'));
+  overlayWindow.on('close', e => {
+    if (!quitting) { e.preventDefault(); hideOverlay(); }
+  });
+  overlayWindow.on('closed', () => { overlayWindow = null; });
+}
+
+function hideOverlay() {
+  if (!overlayWindow) return;
+  overlayWindow.hide();
+  overlayWindow.webContents.send('overlay:hidden');
+}
+
+// 오버레이를 잠깐 안 보이게 하고 아래 화면을 찍기
+async function captureUnderOverlay() {
+  if (!overlayWindow) return null;
+  const display = screen.getDisplayMatching(overlayWindow.getBounds());
+  const wasVisible = overlayWindow.isVisible();
+  if (wasVisible) {
+    overlayWindow.setOpacity(0);
+    await new Promise(r => setTimeout(r, 90));
+  }
+  let image = null;
+  try { image = await captureDisplay(display); } catch (err) { image = null; }
+  if (wasVisible) overlayWindow.setOpacity(1);
+  return image;
+}
+
+async function openOverlay(mode, fromApp) {
   if (overlayBusy) return;
-  if (overlayWindow) {
+  if (!overlayWindow) createOverlayWindow();
+  // 이미 떠 있으면 모드만 바꾸기
+  if (overlayWindow.isVisible()) {
     overlayWindow.webContents.send('overlay:mode', mode);
     overlayWindow.focus();
     return;
   }
   overlayBusy = true;
   try {
+    // 프로그램 안 버튼으로 연 경우에만 우리반 도우미 창을 내린다
+    if (fromApp && mainWindow && !mainWindow.isMinimized()) {
+      mainWindow.minimize();
+      await new Promise(r => setTimeout(r, 300));
+    }
     const point = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(point);
-
-    // 우리반 도우미 창이 앞에 있으면 잠깐 내리고 찍기
-    const mainWasFocused = mainWindow && mainWindow.isFocused();
-    if (mainWasFocused) {
-      mainWindow.minimize();
-      await new Promise(r => setTimeout(r, 350));
-    }
-
     let image = null;
-    try {
-      image = await captureDisplay(display);
-    } catch (err) {
-      image = null;
+    if (mode === 'zoom') {
+      try { image = await captureDisplay(display); } catch (err) { image = null; }
     }
-
-    overlayWindow = new BrowserWindow({
-      x: display.bounds.x,
-      y: display.bounds.y,
-      width: display.bounds.width,
-      height: display.bounds.height,
-      frame: false,
-      resizable: false,
-      movable: false,
-      fullscreenable: false,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      backgroundColor: '#000000',
-      show: false,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false
-      }
-    });
-    overlayWindow.setAlwaysOnTop(true, 'screen-saver');
     overlayWindow.setBounds(display.bounds);
-    overlayWindow.loadFile(path.join(__dirname, 'overlay.html'));
-    overlayWindow.webContents.once('did-finish-load', () => {
-      overlayWindow.webContents.send('overlay:init', {
-        mode,
-        image,
-        cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y }
-      });
-      overlayWindow.show();
-      overlayWindow.focus();
+    overlayWindow.webContents.send('overlay:init', {
+      mode,
+      image,
+      cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y }
     });
-    overlayWindow.on('closed', () => { overlayWindow = null; });
+    overlayWindow.setOpacity(1);
+    overlayWindow.show();
+    overlayWindow.focus();
   } finally {
     overlayBusy = false;
   }
 }
 
-ipcMain.on('overlay:open', (_e, mode) => openOverlay(mode));
-ipcMain.on('overlay:close', () => { if (overlayWindow) overlayWindow.close(); });
+ipcMain.on('overlay:open', (_e, mode) => openOverlay(mode, true));
+ipcMain.on('overlay:close', () => hideOverlay());
+ipcMain.handle('overlay:capture', () => captureUnderOverlay());
 
 ipcMain.handle('overlay:save', async (_e, dataUrl) => {
   const stamp = new Date();
@@ -215,19 +247,21 @@ ipcMain.handle('app:shortcuts', () => shortcutStatus);
 let shortcutStatus = { zoom: false, draw: false };
 
 function registerShortcuts() {
-  shortcutStatus.zoom = globalShortcut.register('CommandOrControl+Shift+1', () => openOverlay('zoom'));
-  shortcutStatus.draw = globalShortcut.register('CommandOrControl+Shift+2', () => openOverlay('draw'));
+  shortcutStatus.zoom = globalShortcut.register('CommandOrControl+1', () => openOverlay('zoom', false));
+  shortcutStatus.draw = globalShortcut.register('CommandOrControl+2', () => openOverlay('draw', false));
 }
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createMainWindow();
+  createOverlayWindow();
   registerShortcuts();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
   });
 });
 
+app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
