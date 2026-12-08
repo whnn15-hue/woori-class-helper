@@ -26,8 +26,9 @@
     <button class="nav-btn" data-tab="roster"><span class="ico">📋</span>학생 명단</button>
     <button class="nav-btn" data-tab="board"><span class="ico">🖍️</span>판서·확대</button>
     <div class="side-foot">
-      <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>1</kbd> 확대</div>
-      <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>2</kbd> 판서</div>
+      <div class="kbd-row"><span class="sc-keys" data-sc="zoom"><kbd>Ctrl</kbd>+<kbd>1</kbd></span> 확대</div>
+      <div class="kbd-row"><span class="sc-keys" data-sc="draw"><kbd>Ctrl</kbd>+<kbd>2</kbd></span> 판서</div>
+      <button class="btn ghost settings-btn" id="settingsBtn">⚙️ 설정</button>
     </div>
   </nav>
 
@@ -157,7 +158,7 @@
       <header class="tab-head">
         <div>
           <h1>칭찬 점수판</h1>
-          <p class="hint">카드를 누르면 +1점, 카드 구석의 −를 누르면 −1점이에요. 모은 점수는 모두 우리 반 목표에 더해져요.</p>
+          <p class="hint">카드를 누르면 +1점이에요. 모은 점수는 모두 우리 반 목표에 더해져요. 크게 보기에서는 학급 목표와 모둠 점수만 보여요.</p>
         </div>
         <div class="head-actions">
           <div class="seg" id="prMode">
@@ -191,6 +192,12 @@
             <label class="field">모둠 수 <select id="prGroupCount"></select></label>
             <button class="btn ghost" id="prGroupRandom">🎲 무작위로 모둠 나누기</button>
             <div class="hint">아래에서 학생마다 모둠을 고를 수 있어요.</div>
+          </div>
+          <div class="pr-setup-col">
+            <h3>🖥️ 큰 화면</h3>
+            <label class="check"><input type="checkbox" id="prCoop"> 크게 보기에서는 학급 목표와 모둠 점수만 보여 주기</label>
+            <div class="hint">개인 점수는 선생님 화면에서만 보여요. 모둠을 나누지 않았으면 학급 목표만 크게 보여요.</div>
+            <label class="check"><input type="checkbox" id="prShowMinus"> − 단추 쓰기 (선생님 화면에서만)</label>
           </div>
           <div class="pr-setup-col">
             <h3>🧹 초기화</h3>
@@ -415,7 +422,7 @@
         <div class="board-card">
           <div class="board-ico">🔍</div>
           <h2>화면 확대</h2>
-          <div class="kbd-big"><kbd>Ctrl</kbd> + <kbd>1</kbd></div>
+          <div class="kbd-big sc-keys" data-sc="zoom"><kbd>Ctrl</kbd> + <kbd>1</kbd></div>
           <ul>
             <li>마우스를 움직이면 돋보기가 따라가요</li>
             <li>마우스 휠로 2배~8배까지 조절</li>
@@ -428,7 +435,7 @@
         <div class="board-card">
           <div class="board-ico">🖍️</div>
           <h2>화면 판서</h2>
-          <div class="kbd-big"><kbd>Ctrl</kbd> + <kbd>2</kbd></div>
+          <div class="kbd-big sc-keys" data-sc="draw"><kbd>Ctrl</kbd> + <kbd>2</kbd></div>
           <ul>
             <li>지금 화면 위에 바로 써요. 필요하면 "화면 멈춤"으로 멈출 수 있어요</li>
             <li>펜·형광펜·직선·화살표·네모·동그라미·지우개</li>
@@ -446,6 +453,62 @@
 </div>
 
 <!-- 알림 -->
+<!-- 디자인 필요: 설정 창 -->
+<div class="modal hidden" id="settingsModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>⚙️ 설정</h2>
+      <button class="btn ghost" id="settingsClose">닫기</button>
+    </div>
+
+    <section class="set-sec app-only">
+      <h3>🖍️ 판서·확대 단축키</h3>
+      <p class="hint">칸을 누른 다음 쓰고 싶은 키를 함께 누르세요. 예: Ctrl+Alt+1</p>
+      <div class="set-row">
+        <label>화면 확대</label>
+        <button class="key-in" data-key="zoom"></button>
+        <span class="set-status" id="scStZoom"></span>
+      </div>
+      <div class="set-row">
+        <label>화면 판서</label>
+        <button class="key-in" data-key="draw"></button>
+        <span class="set-status" id="scStDraw"></span>
+      </div>
+      <div class="set-row">
+        <label class="check"><input type="checkbox" id="scOn"> 단축키 쓰기</label>
+        <button class="btn ghost" id="scDefault">처음 값으로 (Ctrl+1, Ctrl+2)</button>
+      </div>
+      <p class="hint">작업 표시줄 오른쪽(알림 영역)의 우리반 도우미 아이콘을 오른쪽 클릭해도 잠시 끌 수 있어요.</p>
+    </section>
+
+    <section class="set-sec app-only">
+      <h3>💾 자료 저장 위치</h3>
+      <div class="set-path" id="dataDirText"></div>
+      <div class="set-row">
+        <button class="btn ghost" id="dataDirChoose">다른 폴더 고르기</button>
+        <button class="btn ghost" id="dataDirOpen">폴더 열기</button>
+        <button class="btn ghost hidden" id="dataDirDefault">처음 위치로</button>
+      </div>
+      <p class="hint">학교 컴퓨터에 복원 프로그램이 있으면 재시작할 때 자료가 사라질 수 있어요.
+        이럴 때는 복원되지 않는 폴더(예: D 드라이브)를 고르고, 우리반 도우미 실행 파일도 그 폴더에 두세요.
+        원드라이브나 구글 드라이브 폴더를 고르면 집 컴퓨터와 자료를 함께 쓸 수 있어요.</p>
+    </section>
+
+    <section class="set-sec app-only">
+      <h3>🗂️ 자동 백업</h3>
+      <p class="hint">켤 때(하루 한 번)와 끌 때 날짜별로 저장해요. 최근 30개를 남겨요.</p>
+      <div class="set-row">
+        <select class="sel" id="backupList"></select>
+        <button class="btn ghost" id="backupRestore">이 날짜로 되돌리기</button>
+        <button class="btn ghost" id="backupOpen">백업 폴더 열기</button>
+      </div>
+    </section>
+
+    <section class="set-sec web-only">
+      <p class="hint">이 설정은 설치한 프로그램에서만 쓸 수 있어요.</p>
+    </section>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <!-- 뽑기/타이머 끝 알림 크게 -->

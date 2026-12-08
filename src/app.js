@@ -28,14 +28,43 @@
       praise: {
         mode: 'student', sort: 'no', scores: {}, groupCount: 6, groupScores: [], groupOf: {},
         goal: { target: 100, reward: '', progress: 0 },
-        reasons: ['친절', '협동', '노력', '정리정돈', '발표'], reason: null, log: []
+        reasons: ['친절', '협동', '노력', '정리정돈', '발표'], reason: null, log: [],
+        coop: true, showMinus: false
       }
     };
   }
 
-  function load() {
+  // 자료는 이 컴퓨터 브라우저 저장소와 자료 파일(설치한 프로그램) 두 곳에 함께 저장해요.
+  // 학교 복원 프로그램이 저장소를 되돌려도, 자료 파일이 더 새로우면 파일을 써요.
+  const META_KEY = 'woori-helper-meta';
+  let thisComputer = '';
+  function pickStartData() {
+    let localRaw = null, localAt = 0;
     try {
-      const raw = localStorage.getItem(STORE_KEY);
+      localRaw = localStorage.getItem(STORE_KEY);
+      localAt = Date.parse((JSON.parse(localStorage.getItem(META_KEY) || '{}')).savedAt || '') || 0;
+    } catch (e) { /* 없음 */ }
+    if (!hasApp || !window.helper.loadDataSync) return localRaw;
+    let info = null;
+    try { info = window.helper.loadDataSync(); } catch (e) { info = null; }
+    if (!info) return localRaw;
+    thisComputer = info.computer || '';
+    const f = info.file;
+    if (!f) return localRaw;
+    const fileAt = Date.parse(f.savedAt || '') || 0;
+    if (localRaw && fileAt <= localAt) return localRaw;
+    let st;
+    try { const d = JSON.parse(f.text); st = d.state || d; } catch (e) { return localRaw; }
+    if (localRaw && localAt && f.computer && f.computer !== thisComputer) {
+      const when = new Date(fileAt).toLocaleString('ko-KR');
+      if (!confirm(`다른 컴퓨터(${f.computer})에서 ${when}에 저장한 더 새로운 자료가 있어요.\n그 자료를 불러올까요?\n\n[취소]를 누르면 이 컴퓨터의 자료를 그대로 써요.`)) return localRaw;
+    }
+    return JSON.stringify(st);
+  }
+
+  function load(rawIn) {
+    try {
+      const raw = rawIn !== undefined ? rawIn : localStorage.getItem(STORE_KEY);
       if (!raw) return defaultState();
       const data = JSON.parse(raw);
       const base = defaultState();
@@ -55,10 +84,36 @@
     }
   }
 
-  let state = load();
-  function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { toast('저장하지 못했어요: ' + e.message); }
+  let state = load(pickStartData());
+  let fileTimer = null, filePending = false;
+  function filePayload() {
+    return JSON.stringify({ app: 'woori-class-helper', version: 1, savedAt: new Date().toISOString(), computer: thisComputer, state });
   }
+  function save() {
+    const at = new Date().toISOString();
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      localStorage.setItem(META_KEY, JSON.stringify({ savedAt: at }));
+    } catch (e) { toast('저장하지 못했어요: ' + e.message); }
+    if (hasApp && window.helper.saveData) {
+      filePending = true;
+      clearTimeout(fileTimer);
+      fileTimer = setTimeout(flushFile, 700);
+    }
+  }
+  let fileWarned = false;
+  function flushFile() {
+    if (!filePending) return;
+    filePending = false;
+    window.helper.saveData(filePayload()).then(r => {
+      if (r && !r.ok && !fileWarned) { fileWarned = true; toast('자료 파일에 저장하지 못했어요. 설정에서 자료 폴더를 확인해 주세요.'); }
+    });
+  }
+  window.addEventListener('beforeunload', () => {
+    if (filePending && hasApp && window.helper.saveDataSync) { filePending = false; window.helper.saveDataSync(filePayload()); }
+  });
+  // 처음 켰는데 자료 파일이 아직 없으면 바로 만들기
+  if (hasApp && window.helper.saveData) save();
 
   // ---------------- 공용 ----------------
   function shuffle(arr) {
@@ -1145,8 +1200,8 @@
       const s = data.state || data;
       if (!Array.isArray(s.students)) throw new Error('명단이 없어요');
       if (!confirm(`백업의 학생 ${s.students.length}명과 자리·청소 기록으로 바꿀까요?\n지금 자료는 사라져요.`)) return;
-      localStorage.setItem(STORE_KEY, JSON.stringify(s));
-      state = load();
+      state = load(JSON.stringify(s));
+      save();
       seatsHardReset();
       T.total = state.timer.total; T.remaining = T.total; timerRender();
       showTab(currentTab);
@@ -1175,13 +1230,156 @@
     if (!hasApp) { toast('판서·확대는 설치한 프로그램에서만 쓸 수 있어요.'); return; }
     window.helper.openOverlay(b.dataset.overlay);
   }));
-  async function refreshShortcutStatus() {
-    if (!hasApp) return;
-    const st = await window.helper.shortcutStatus();
-    const msg = ok => ok ? '✅ 단축키 준비됨' : '⚠️ 다른 프로그램이 이 단축키를 쓰고 있어요. 위 버튼으로 쓰세요.';
+  // ---------- 단축키 표시와 설정 ----------
+  const keyLabel = acc => (acc || '없음').replace('CommandOrControl', 'Ctrl').split('+');
+  const keyHTML = (acc, spaced) => keyLabel(acc).map(k => `<kbd>${esc(k)}</kbd>`).join(spaced ? ' + ' : '+');
+  let scState = null;
+  function showShortcuts(st) {
+    if (!st) return;
+    scState = st;
+    $$('.sc-keys').forEach(el => { el.innerHTML = keyHTML(st.keys[el.dataset.sc], el.classList.contains('kbd-big')); });
+    const msg = ok => !st.on ? '⏸️ 단축키를 잠시 꺼 두었어요. 설정에서 다시 켤 수 있어요.'
+      : ok ? '✅ 단축키 준비됨' : '⚠️ 다른 프로그램이 이 단축키를 쓰고 있어요. 설정에서 바꾸거나 위 버튼으로 쓰세요.';
     $('#scZoom').textContent = msg(st.zoom);
     $('#scDraw').textContent = msg(st.draw);
+    $$('.key-in').forEach(b => { if (!b.classList.contains('listening')) b.textContent = keyLabel(st.keys[b.dataset.key]).join(' + '); });
+    const stEl = (el, ok) => {
+      el.textContent = !st.on ? '꺼짐' : ok ? '✅ 쓸 수 있어요' : '⚠️ 이 단축키는 다른 프로그램이 쓰고 있어요';
+      el.className = 'set-status ' + (!st.on ? '' : ok ? 'good' : 'bad');
+    };
+    stEl($('#scStZoom'), st.zoom); stEl($('#scStDraw'), st.draw);
+    $('#scOn').checked = st.on;
   }
+  async function refreshShortcutStatus() {
+    if (!hasApp) return;
+    showShortcuts(await window.helper.shortcutStatus());
+  }
+  if (hasApp) {
+    document.body.classList.add('is-app');
+    if (window.helper.onShortcutsChanged) window.helper.onShortcutsChanged(showShortcuts);
+    refreshShortcutStatus();
+  }
+
+  // 키 입력 받기
+  let listening = null;
+  function accFromEvent(e) {
+    const k = e.key;
+    if (['Control', 'Shift', 'Alt', 'Meta', 'Process'].includes(k)) return null;
+    let main = null;
+    if (/^Digit\d$/.test(e.code)) main = e.code.slice(5);
+    else if (/^Key[A-Z]$/.test(e.code)) main = e.code.slice(3);
+    else if (/^F\d{1,2}$/.test(k)) main = k;
+    else if (/^Numpad\d$/.test(e.code)) main = 'num' + e.code.slice(6);
+    if (!main) return { error: '숫자, 알파벳, F1~F12 키만 쓸 수 있어요.' };
+    const mods = [];
+    if (e.ctrlKey) mods.push('CommandOrControl');
+    if (e.altKey) mods.push('Alt');
+    if (e.shiftKey) mods.push('Shift');
+    const onlyShift = mods.length === 1 && mods[0] === 'Shift';
+    if ((!mods.length || onlyShift) && !/^F\d/.test(main)) return { error: 'Ctrl이나 Alt를 함께 눌러 주세요.' };
+    return { acc: [...mods, main].join('+') };
+  }
+  function stopListening() {
+    if (!listening) return;
+    listening.classList.remove('listening');
+    listening = null;
+    if (hasApp) window.helper.pauseShortcuts(false);
+  }
+  $$('.key-in').forEach(b => b.addEventListener('click', async () => {
+    if (listening === b) { stopListening(); return; }
+    stopListening();
+    listening = b;
+    b.classList.add('listening');
+    b.textContent = '키를 누르세요… (Esc: 취소)';
+    // 받는 동안에는 단축키를 잠깐 풀어야 눌러 볼 수 있어요
+    await window.helper.pauseShortcuts(true);
+  }));
+  document.addEventListener('keydown', async e => {
+    if (!listening) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === 'Escape') { stopListening(); return; }
+    const r = accFromEvent(e);
+    if (!r) return;
+    if (r.error) { toast(r.error); return; }
+    const which = listening.dataset.key, other = which === 'zoom' ? 'draw' : 'zoom';
+    if (scState && scState.keys[other] === r.acc) { toast('확대와 판서에 같은 단축키를 쓸 수 없어요.'); return; }
+    const btn = listening;
+    btn.classList.remove('listening');
+    listening = null;
+    const st = await window.helper.setShortcuts({ [which]: r.acc });
+    showShortcuts(st);
+    toast(!st.on ? `${keyLabel(r.acc).join('+')}로 바꿨어요. (지금은 단축키가 꺼져 있어요)`
+      : st[which] ? `${keyLabel(r.acc).join('+')}로 바꿨어요.` : '그 단축키는 다른 프로그램이 쓰고 있어요. 다른 키를 골라 주세요.');
+  }, true);
+  $('#scOn').addEventListener('change', async e => showShortcuts(await window.helper.enableShortcuts(e.target.checked)));
+  $('#scDefault').addEventListener('click', async () => { showShortcuts(await window.helper.setShortcuts('default')); toast('Ctrl+1, Ctrl+2로 되돌렸어요.'); });
+
+  // ---------- 설정 창 ----------
+  async function renderDataSettings() {
+    if (!hasApp) return;
+    const info = await window.helper.dataInfo();
+    $('#dataDirText').textContent = info.dir + (info.isDefault ? '  (처음 위치)' : '');
+    $('#dataDirDefault').classList.toggle('hidden', info.isDefault);
+    const sel = $('#backupList');
+    sel.innerHTML = info.backups.length ? info.backups.map(b =>
+      `<option value="${esc(b.name)}">${esc(b.date)} · 학생 ${b.students}명${b.savedAt ? ' · ' + esc(new Date(b.savedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })) + ' 저장' : ''}</option>`).join('')
+      : '<option value="">아직 백업이 없어요</option>';
+    $('#backupRestore').disabled = !info.backups.length;
+  }
+  function openSettings() {
+    $('#settingsModal').classList.remove('hidden');
+    refreshShortcutStatus();
+    renderDataSettings();
+  }
+  function closeSettings() { stopListening(); $('#settingsModal').classList.add('hidden'); }
+  $('#settingsBtn').addEventListener('click', openSettings);
+  $('#settingsClose').addEventListener('click', closeSettings);
+  $('#settingsModal').addEventListener('click', e => { if (e.target.id === 'settingsModal') closeSettings(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !listening && !$('#settingsModal').classList.contains('hidden')) closeSettings(); });
+
+  function adoptState(text) {
+    const d = JSON.parse(text);
+    const s2 = d.state || d;
+    if (!Array.isArray(s2.students)) throw new Error('명단이 없어요');
+    state = load(JSON.stringify(s2));
+    save();
+    seatsHardReset();
+    T.total = state.timer.total; T.remaining = T.total; timerRender();
+    showTab(currentTab);
+    updateBrand();
+  }
+  $('#dataDirChoose').addEventListener('click', async () => {
+    const r = await window.helper.chooseDataDir();
+    if (!r.ok) { if (r.error) toast(r.error); return; }
+    let useExisting = false;
+    if (r.existing) {
+      const when = r.existing.savedAt ? new Date(r.existing.savedAt).toLocaleString('ko-KR') : '알 수 없음';
+      useExisting = confirm(`그 폴더에 이미 자료가 있어요.\n(학생 ${r.existing.students}명, ${r.existing.computer || '다른 컴퓨터'}에서 ${when} 저장)\n\n[확인] 그 폴더의 자료를 불러와요.\n[취소] 지금 자료로 그 폴더의 자료를 바꿔요.`);
+      if (!useExisting && !confirm('그 폴더에 있던 자료는 지금 자료로 바뀌어요. 계속할까요?')) return;
+    }
+    clearTimeout(fileTimer); filePending = false;
+    const res = await window.helper.setDataDir(r.dir, useExisting, filePayload());
+    if (useExisting && res.text) { try { adoptState(res.text); } catch (e) { toast('그 폴더의 자료를 읽지 못했어요.'); } }
+    renderDataSettings();
+    toast('이제 이 폴더에 자료를 저장해요.');
+  });
+  $('#dataDirDefault').addEventListener('click', async () => {
+    if (!confirm('처음 위치에 지금 자료를 저장하고, 앞으로 그곳에 저장할까요?')) return;
+    clearTimeout(fileTimer); filePending = false;
+    await window.helper.setDataDir(null, false, filePayload());
+    renderDataSettings();
+    toast('처음 위치로 바꿨어요.');
+  });
+  $('#dataDirOpen').addEventListener('click', () => window.helper.openDataDir('data'));
+  $('#backupOpen').addEventListener('click', () => window.helper.openDataDir('backup'));
+  $('#backupRestore').addEventListener('click', async () => {
+    const name = $('#backupList').value; if (!name) return;
+    const opt = $('#backupList').selectedOptions[0].textContent;
+    if (!confirm(`${opt} 백업으로 되돌릴까요?\n지금 자료가 걱정되면 먼저 '학생 명단 → 백업 저장'을 해 두세요.`)) return;
+    const r = await window.helper.readBackup(name);
+    if (!r.ok) { toast('백업 파일을 읽지 못했어요.'); return; }
+    try { adoptState(r.text); toast('백업으로 되돌렸어요.'); } catch (e) { toast('백업 파일이 올바르지 않아요.'); }
+  });
 
   // =====================================================
   // 오늘의 안내판
@@ -1391,8 +1589,8 @@
   });
   $('#sgFull').addEventListener('click', () => {
     const el = $('#sgStage');
-    if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.add('pseudo-full'));
-    else el.classList.add('pseudo-full');
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => { el.classList.add('pseudo-full'); renderPraise(); });
+    else { el.classList.add('pseudo-full'); renderPraise(); }
   });
   $('#sgExit').addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -1480,8 +1678,18 @@
     const medals = Math.floor(Math.max(0, n) / 10), rest = Math.max(0, n) % 10;
     return '🏅'.repeat(Math.min(medals, 5)) + (medals > 5 ? `×${medals}` : '') + '⭐'.repeat(rest);
   }
+  // 크게 보기(학생들이 보는 화면)인지
+  const prBig = () => { const el = $('#prStage'); return document.fullscreenElement === el || el.classList.contains('pseudo-full'); };
+  // 공동 목표 모드: 큰 화면에는 학급 목표와 모둠 점수만
+  const prViewMode = () => (prBig() && PR().coop !== false) ? 'group' : PR().mode;
+  const prHasGroups = () => Object.keys(PR().groupOf).length > 0;
+  const prMinusOn = () => !!PR().showMinus && !prBig();
   function renderPraise() {
     const P = PR();
+    const viewMode = prViewMode();
+    const goalOnly = prBig() && P.coop !== false && !prHasGroups();
+    $('#prStage').classList.toggle('coop-big', prBig() && P.coop !== false);
+    $('#prStage').classList.toggle('goal-only', goalOnly);
     while (P.groupScores.length < P.groupCount) P.groupScores.push(0);
     $$('#prMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === P.mode));
     $('#prSort').value = P.sort;
@@ -1496,7 +1704,9 @@
     $('#prGoal').classList.toggle('done', g.progress >= g.target);
     // 카드
     let items;
-    if (P.mode === 'student') {
+    if (goalOnly) {
+      items = [];
+    } else if (viewMode === 'student') {
       items = state.students.map((st, i) => ({ key: st.id, no: i + 1, name: st.name, score: P.scores[st.id] || 0,
         sub: P.groupOf[st.id] != null && P.groupOf[st.id] < P.groupCount ? groupName(P.groupOf[st.id]) : '', color: P.groupOf[st.id] != null ? GROUP_COLORS[P.groupOf[st.id] % 8] : null, absent: st.absent }));
     } else {
@@ -1505,16 +1715,16 @@
     }
     if (P.sort === 'score') items = items.slice().sort((a, b) => b.score - a.score || a.no - b.no);
     const grid = $('#prGrid');
-    grid.classList.toggle('groups', P.mode === 'group');
+    grid.classList.toggle('groups', viewMode === 'group');
     grid.style.setProperty('--cols', P.groupCount <= 4 ? P.groupCount : Math.ceil(P.groupCount / 2));
     grid.innerHTML = items.length ? items.map(it => `
       <div class="pr-card${it.absent ? ' absent' : ''}" data-key="${it.key}" style="${it.color ? `--gc:${it.color}` : ''}">
-        <button class="pr-minus" title="−1점">−</button>
+        ${prMinusOn() ? '<button class="pr-minus" title="−1점">−</button>' : ''}
         <div class="pr-name">${esc(it.name)}</div>
         <div class="pr-score">${it.score}</div>
         <div class="pr-stars">${stars(it.score)}</div>
         ${it.sub ? `<div class="pr-sub">${esc(it.sub)}</div>` : ''}
-      </div>`).join('') : '<div class="empty">학생 명단을 먼저 넣어 주세요.</div>';
+      </div>`).join('') : goalOnly ? '' : '<div class="empty">학생 명단을 먼저 넣어 주세요.</div>';
     // 최근 기록
     const recent = P.log.slice(-4).reverse().map(l => {
       const who = l.kind === 'g' ? groupName(l.key) : (l.key === 'all' ? '우리 반 모두' : nameOf(l.key));
@@ -1583,15 +1793,15 @@
 
   $('#prGrid').addEventListener('click', e => {
     const card = e.target.closest('.pr-card'); if (!card) return;
-    const P = PR();
-    const kind = P.mode === 'student' ? 's' : 'g';
+    const kind = prViewMode() === 'student' ? 's' : 'g';
     const key = +card.dataset.key;
-    addPoint(kind, key, e.target.closest('.pr-minus') ? -1 : 1);
+    addPoint(kind, key, e.target.closest('.pr-minus') && prMinusOn() ? -1 : 1);
   });
   $('#prGrid').addEventListener('contextmenu', e => {
     const card = e.target.closest('.pr-card'); if (!card) return;
     e.preventDefault();
-    addPoint(PR().mode === 'student' ? 's' : 'g', +card.dataset.key, -1);
+    if (!prMinusOn()) return;
+    addPoint(prViewMode() === 'student' ? 's' : 'g', +card.dataset.key, -1);
   });
   $('#prMode').addEventListener('click', e => {
     const b = e.target.closest('[data-mode]'); if (!b) return;
@@ -1608,11 +1818,12 @@
     const P = PR();
     const before = P.goal.progress;
     let n = 0;
-    if (P.mode === 'student') state.students.forEach(st => { if (!st.absent) { P.scores[st.id] = (P.scores[st.id] || 0) + 1; n++; } });
+    const vm = prViewMode();
+    if (vm === 'student') state.students.forEach(st => { if (!st.absent) { P.scores[st.id] = (P.scores[st.id] || 0) + 1; n++; } });
     else for (let i = 0; i < P.groupCount; i++) { P.groupScores[i] = (P.groupScores[i] || 0) + 1; n++; }
     if (!n) return;
     P.goal.progress += n;
-    P.log.push({ kind: P.mode === 'student' ? 'S' : 'G', key: 'all', d: 1, n, reason: P.reason, t: Date.now() });
+    P.log.push({ kind: vm === 'student' ? 'S' : 'G', key: 'all', d: 1, n, reason: P.reason, t: Date.now() });
     save(); renderPraise();
     $$('#prGrid .pr-card').forEach(c => { if (!c.classList.contains('absent')) floatText(c, '+1'); });
     [0, 0.1, 0.2].forEach((w, i) => beep([1047, 1319, 1568][i], 0.2, 0.2, w));
@@ -1640,6 +1851,8 @@
   // 설정
   function renderPraiseSetup() {
     const P = PR();
+    $('#prCoop').checked = P.coop !== false;
+    $('#prShowMinus').checked = !!P.showMinus;
     $('#prGoalTarget').value = P.goal.target;
     $('#prGoalReward').value = P.goal.reward;
     $('#prReasonsIn').value = P.reasons.join(', ');
@@ -1651,6 +1864,8 @@
   }
   $('#prSetupBtn').addEventListener('click', () => { $('#prSetup').classList.toggle('hidden'); renderPraiseSetup(); });
   $('#prSetupDone').addEventListener('click', () => { $('#prSetup').classList.add('hidden'); renderPraise(); });
+  $('#prCoop').addEventListener('change', e => { PR().coop = e.target.checked; save(); renderPraise(); });
+  $('#prShowMinus').addEventListener('change', e => { PR().showMinus = e.target.checked; save(); renderPraise(); });
   $('#prGoalTarget').addEventListener('change', e => { PR().goal.target = Math.max(5, +e.target.value || 100); save(); renderPraise(); });
   $('#prGoalReward').addEventListener('input', e => { PR().goal.reward = e.target.value; save(); renderPraise(); });
   $('#prGoalReset').addEventListener('click', () => {
@@ -1693,14 +1908,18 @@
   });
   $('#prFull').addEventListener('click', () => {
     const el = $('#prStage');
-    if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.add('pseudo-full'));
-    else el.classList.add('pseudo-full');
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => { el.classList.add('pseudo-full'); renderPraise(); });
+    else { el.classList.add('pseudo-full'); renderPraise(); }
   });
   $('#prExit').addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen();
     $('#prStage').classList.remove('pseudo-full');
+    renderPraise();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#prStage').classList.remove('pseudo-full'); });
+  document.addEventListener('fullscreenchange', () => { if (currentTab === 'praise') setTimeout(renderPraise, 30); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('#prStage').classList.contains('pseudo-full')) { $('#prStage').classList.remove('pseudo-full'); renderPraise(); }
+  });
 
   // ---------------- 시작 ----------------
   updateBrand();

@@ -1,5 +1,6 @@
 // 우리반 도우미 - Electron 메인 프로세스
-const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, dialog, Menu } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen, dialog, Menu, Tray, nativeImage, shell } = require('electron');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 
@@ -241,20 +242,219 @@ ipcMain.handle('backup:load', async () => {
   return { ok: true, text: fs.readFileSync(result.filePaths[0], 'utf8') };
 });
 
-ipcMain.handle('app:shortcuts', () => shortcutStatus);
+// ---------- 설정 파일 ----------
+// 학교 복원 프로그램은 재시작하면 C 드라이브를 되돌린다.
+// 자료 폴더를 따로 고른 경우에는 프로그램 파일 옆에도 설정을 적어 두어 다시 찾을 수 있게 한다.
+const DEFAULT_SHORTCUTS = { zoom: 'CommandOrControl+1', draw: 'CommandOrControl+2' };
+const SETTINGS_NAME = '우리반도우미-설정.json';
+const settingsPaths = () => {
+  const list = [path.join(app.getPath('userData'), 'settings.json')];
+  if (process.env.PORTABLE_EXECUTABLE_DIR) list.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, SETTINGS_NAME));
+  return list;
+};
+let settings = { shortcuts: { ...DEFAULT_SHORTCUTS }, shortcutsOn: true, dataDir: null, savedAt: 0 };
 
-// ---------- 시작 ----------
-let shortcutStatus = { zoom: false, draw: false };
-
-function registerShortcuts() {
-  shortcutStatus.zoom = globalShortcut.register('CommandOrControl+1', () => openOverlay('zoom', false));
-  shortcutStatus.draw = globalShortcut.register('CommandOrControl+2', () => openOverlay('draw', false));
+function loadSettings() {
+  let best = null;
+  for (const p of settingsPaths()) {
+    try {
+      const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (!best || (s.savedAt || 0) > (best.savedAt || 0)) best = s;
+    } catch (e) { /* 없음 */ }
+  }
+  if (best) settings = { ...settings, ...best, shortcuts: { ...DEFAULT_SHORTCUTS, ...(best.shortcuts || {}) } };
+}
+function saveSettings() {
+  settings.savedAt = Date.now();
+  const text = JSON.stringify(settings, null, 2);
+  const [main, beside] = settingsPaths();
+  try { fs.mkdirSync(path.dirname(main), { recursive: true }); fs.writeFileSync(main, text, 'utf8'); } catch (e) { /* 무시 */ }
+  if (beside) {
+    try {
+      if (settings.dataDir) fs.writeFileSync(beside, text, 'utf8');
+      else if (fs.existsSync(beside)) fs.unlinkSync(beside);
+    } catch (e) { /* 쓰기 금지 폴더면 넘어감 */ }
+  }
 }
 
+// ---------- 단축키 ----------
+let shortcutStatus = { zoom: false, draw: false, on: true, keys: { ...DEFAULT_SHORTCUTS } };
+
+function registerShortcuts() {
+  globalShortcut.unregisterAll();
+  const keys = settings.shortcuts;
+  shortcutStatus = { zoom: false, draw: false, on: settings.shortcutsOn, keys: { ...keys } };
+  if (settings.shortcutsOn) {
+    try { shortcutStatus.zoom = !!keys.zoom && globalShortcut.register(keys.zoom, () => openOverlay('zoom', false)); } catch (e) { shortcutStatus.zoom = false; }
+    try { shortcutStatus.draw = !!keys.draw && globalShortcut.register(keys.draw, () => openOverlay('draw', false)); } catch (e) { shortcutStatus.draw = false; }
+  }
+  if (mainWindow) mainWindow.webContents.send('shortcuts:changed', shortcutStatus);
+  updateTray();
+  return shortcutStatus;
+}
+
+ipcMain.handle('app:shortcuts', () => shortcutStatus);
+ipcMain.handle('shortcuts:set', (_e, keys) => {
+  if (keys === 'default') settings.shortcuts = { ...DEFAULT_SHORTCUTS };
+  else settings.shortcuts = { ...settings.shortcuts, ...keys };
+  saveSettings();
+  return registerShortcuts();
+});
+// 설정 창에서 새 키를 받는 동안만 잠깐 풀기 (설정은 그대로)
+ipcMain.handle('shortcuts:pause', (_e, pause) => {
+  if (pause) { globalShortcut.unregisterAll(); return true; }
+  registerShortcuts();
+  return true;
+});
+ipcMain.handle('shortcuts:enable', (_e, on) => {
+  settings.shortcutsOn = !!on;
+  saveSettings();
+  return registerShortcuts();
+});
+
+// ---------- 알림 영역(작업 표시줄 오른쪽) 아이콘 ----------
+let tray = null;
+const prettyKey = k => (k || '').replace('CommandOrControl', 'Ctrl').replace(/\+/g, '+');
+function showMain() {
+  if (!mainWindow) createMainWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+function updateTray() {
+  if (!tray) return;
+  const k = settings.shortcuts;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '우리반 도우미 열기', click: showMain },
+    { type: 'separator' },
+    { label: `화면 확대 (${prettyKey(k.zoom)})`, click: () => openOverlay('zoom', false) },
+    { label: `화면 판서 (${prettyKey(k.draw)})`, click: () => openOverlay('draw', false) },
+    { type: 'separator' },
+    {
+      label: '판서·확대 단축키 잠시 끄기', type: 'checkbox', checked: !settings.shortcutsOn,
+      click: item => { settings.shortcutsOn = !item.checked; saveSettings(); registerShortcuts(); }
+    },
+    { type: 'separator' },
+    { label: '끝내기', click: () => { quitting = true; app.quit(); } }
+  ]));
+  tray.setToolTip(settings.shortcutsOn ? '우리반 도우미' : '우리반 도우미 (단축키 꺼짐)');
+}
+function createTray() {
+  try {
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
+    tray.on('click', showMain);
+    updateTray();
+  } catch (e) { tray = null; }
+}
+
+// ---------- 자료 파일과 자동 백업 ----------
+const DATA_NAME = '우리반도우미-자료.json';
+const BACKUP_DIR = '자동 백업';
+const BACKUP_KEEP = 30;
+const defaultDataDir = () => path.join(app.getPath('userData'), '자료');
+function dataDir() {
+  if (settings.dataDir) {
+    try { fs.mkdirSync(settings.dataDir, { recursive: true }); return settings.dataDir; } catch (e) { /* 드라이브가 없으면 기본 폴더 */ }
+  }
+  const d = defaultDataDir();
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+const dataFile = () => path.join(dataDir(), DATA_NAME);
+const backupDir = () => path.join(dataDir(), BACKUP_DIR);
+const today = () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+function writeAtomic(file, text) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, text, 'utf8');
+  fs.renameSync(tmp, file);
+}
+function readMeta(file) {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    const d = JSON.parse(text);
+    const st = d.state || d;
+    return { text, savedAt: d.savedAt || null, computer: d.computer || '', students: Array.isArray(st.students) ? st.students.length : 0 };
+  } catch (e) { return null; }
+}
+function autoBackup(overwrite) {
+  try {
+    const src = dataFile();
+    if (!fs.existsSync(src)) return;
+    const dir = backupDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const dest = path.join(dir, `우리반도우미-${today()}.json`);
+    if (!overwrite && fs.existsSync(dest)) return;
+    fs.copyFileSync(src, dest);
+    const files = fs.readdirSync(dir).filter(f => /^우리반도우미-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+    files.slice(0, Math.max(0, files.length - BACKUP_KEEP)).forEach(f => { try { fs.unlinkSync(path.join(dir, f)); } catch (e) { /* 무시 */ } });
+  } catch (e) { /* 백업 실패는 조용히 */ }
+}
+function listBackups() {
+  try {
+    return fs.readdirSync(backupDir()).filter(f => /^우리반도우미-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse()
+      .map(f => {
+        const m = readMeta(path.join(backupDir(), f));
+        return { name: f, date: f.slice(7, 17), savedAt: m && m.savedAt, students: m ? m.students : 0 };
+      });
+  } catch (e) { return []; }
+}
+
+ipcMain.on('data:loadSync', e => {
+  let file = null;
+  try { const m = readMeta(dataFile()); if (m) file = m; } catch (err) { file = null; }
+  e.returnValue = { file, computer: os.hostname() };
+});
+function saveData(text) {
+  try { writeAtomic(dataFile(), text); return { ok: true }; } catch (err) { return { ok: false, error: err.message }; }
+}
+ipcMain.handle('data:save', (_e, text) => saveData(text));
+ipcMain.on('data:saveSync', (e, text) => { e.returnValue = saveData(text); });
+ipcMain.handle('data:info', () => ({
+  dir: dataDir(), isDefault: !settings.dataDir, file: fs.existsSync(dataFile()),
+  backups: listBackups(), computer: os.hostname(),
+  portable: !!process.env.PORTABLE_EXECUTABLE_DIR
+}));
+ipcMain.handle('data:chooseDir', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, { title: '자료를 저장할 폴더 고르기', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths.length) return { ok: false };
+  const dir = r.filePaths[0];
+  try { const t = path.join(dir, '.woori-test'); fs.writeFileSync(t, 'x'); fs.unlinkSync(t); } catch (e) {
+    return { ok: false, error: '이 폴더에는 저장할 수 없어요. 다른 폴더를 골라 주세요.' };
+  }
+  const m = readMeta(path.join(dir, DATA_NAME));
+  return { ok: true, dir, existing: m ? { savedAt: m.savedAt, computer: m.computer, students: m.students } : null };
+});
+// useExisting: 그 폴더의 자료를 불러올지, 지금 자료를 그 폴더에 저장할지
+ipcMain.handle('data:setDir', (_e, dir, useExisting, text) => {
+  settings.dataDir = dir || null;
+  saveSettings();
+  if (useExisting) { const m = readMeta(dataFile()); return { ok: true, text: m ? m.text : null }; }
+  const r = saveData(text);
+  autoBackup(false);
+  return r;
+});
+ipcMain.handle('data:readBackup', (_e, name) => {
+  if (!/^우리반도우미-\d{4}-\d{2}-\d{2}\.json$/.test(name)) return { ok: false };
+  try { return { ok: true, text: fs.readFileSync(path.join(backupDir(), name), 'utf8') }; } catch (e) { return { ok: false }; }
+});
+ipcMain.handle('data:openDir', (_e, kind) => {
+  const dir = kind === 'backup' ? backupDir() : dataDir();
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
+});
+
+// ---------- 시작 ----------
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  loadSettings();
+  autoBackup(false); // 하루 처음 켤 때
   createMainWindow();
   createOverlayWindow();
+  createTray();
   registerShortcuts();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
@@ -262,7 +462,11 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => { quitting = true; });
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  autoBackup(true); // 끌 때
+  if (tray) { tray.destroy(); tray = null; }
+});
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

@@ -20,5 +20,18 @@ contextBridge.exposeInMainWorld('helper', {
   // 백업
   saveBackup: json => ipcRenderer.invoke('backup:save', json),
   loadBackup: () => ipcRenderer.invoke('backup:load'),
-  shortcutStatus: () => ipcRenderer.invoke('app:shortcuts')
+  shortcutStatus: () => ipcRenderer.invoke('app:shortcuts'),
+  setShortcuts: keys => ipcRenderer.invoke('shortcuts:set', keys),
+  enableShortcuts: on => ipcRenderer.invoke('shortcuts:enable', on),
+  pauseShortcuts: pause => ipcRenderer.invoke('shortcuts:pause', pause),
+  onShortcutsChanged: cb => ipcRenderer.on('shortcuts:changed', (_e, s) => cb(s)),
+  // 자료 파일과 자동 백업
+  loadDataSync: () => ipcRenderer.sendSync('data:loadSync'),
+  saveData: text => ipcRenderer.invoke('data:save', text),
+  saveDataSync: text => ipcRenderer.sendSync('data:saveSync', text),
+  dataInfo: () => ipcRenderer.invoke('data:info'),
+  chooseDataDir: () => ipcRenderer.invoke('data:chooseDir'),
+  setDataDir: (dir, useExisting, text) => ipcRenderer.invoke('data:setDir', dir, useExisting, text),
+  readBackup: name => ipcRenderer.invoke('data:readBackup', name),
+  openDataDir: kind => ipcRenderer.invoke('data:openDir', kind)
 });

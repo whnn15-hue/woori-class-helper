@@ -656,3 +656,31 @@ h1 { font-size: clamp(30px, 2.35vw, 48px); line-height: 1.22; font-weight: 800; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ===== 설정 창 (기본 모양, 코덱스가 다듬을 곳) ===== */
+.settings-btn { margin-top: 8px; width: 100%; }
+.modal { position: fixed; inset: 0; z-index: 900; background: #0f1a3366; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal.hidden { display: none; }
+.modal-box { width: min(720px, 100%); max-height: 100%; overflow: auto; background: var(--card, #fff); border-radius: 18px; padding: 20px 24px; box-shadow: 0 20px 60px #0f1a3355; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.modal-head h2 { margin: 0; }
+.set-sec { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+.set-sec h3 { margin: 0 0 6px; }
+.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
+.set-row > label:first-child { min-width: 80px; font-weight: 700; }
+.key-in { min-width: 170px; min-height: 44px; padding: 6px 14px; border: 2px solid var(--line); border-radius: 10px; background: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.key-in.listening { border-color: var(--blue); background: #eef4ff; }
+.set-status { font-size: 14px; font-weight: 700; }
+.set-status.bad { color: #c92a2a; }
+.set-status.good { color: #2b8a3e; }
+.set-path { padding: 8px 12px; border-radius: 10px; background: #f1f4f9; font-family: ui-monospace, monospace; word-break: break-all; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+body:not(.is-app) .app-only, body.is-app .web-only { display: none; }
+
+/* 칭찬 점수판 공동 목표 모드 (기본 모양) */
+.pr-stage.goal-only .pr-grid, .pr-stage.goal-only .pr-log { display: none; }
+.pr-stage.goal-only { justify-content: center; }
+.pr-stage.goal-only .pr-goal { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4vh; }
+.pr-stage.goal-only .pr-goal-text { font-size: 6vh; text-align: center; }
+.pr-stage.goal-only .pr-goal-track { height: 12vh; }
+.pr-stage.coop-big .pr-log { display: none; }
