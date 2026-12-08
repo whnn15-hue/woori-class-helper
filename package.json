@@ -6,7 +6,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win zip --x64"
+    "dist:win": "electron-builder --win portable --x64"
   },
   "author": "우리반",
   "license": "UNLICENSED",
@@ -17,12 +17,33 @@
   "build": {
     "appId": "kr.school.woori-class-helper",
     "productName": "우리반도우미",
-    "artifactName": "우리반도우미-${version}-윈도우.${ext}",
-    "files": ["src/**/*", "package.json"],
-    "directories": { "output": "dist" },
+    "artifactName": "우리반도우미-${version}.${ext}",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "win": {
-      "target": [{ "target": "zip", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "signAndEditExecutable": false
+    },
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "portable": {
+      "artifactName": "우리반도우미-${version}.exe",
+      "unpackDirName": "woori-class-helper"
     }
   }
 }
