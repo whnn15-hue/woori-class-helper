@@ -27,6 +27,14 @@
         days: {}
       },
       signal: { act: 0, lamp: null, show: { act: true, light: true, noise: true }, threshold: 70, bell: true },
+      roles: {
+        jobs: ['배움공책 나눠 주기', '우유 나르기', '칠판 정리', '공기청정기 켜기', '창문 열기·닫기', '불 끄기', '책꽂이 정리',
+          '화분 물 주기', '분리수거', '급식 돕기', '알림장 확인', '심부름', '신발장 정리', '컴퓨터 끄기', '사물함 정리',
+          '체육 도구 챙기기', '학급문고 정리', '게시판 정리', '줄 반장', '출석 확인', '교실 문 닫기', '휴지 줍기', '모둠 바구니 정리']
+          .map(name => ({ name, count: 1 })),
+        method: 'rotate', period: 'month', assign: [], history: [], startedAt: 0, check: false, done: null
+      },
+      submit: { items: [], cur: null, onlyMissing: false, nextId: 1 },
       praise: {
         mode: 'student', sort: 'no', scores: {}, groupCount: 6, groupScores: [], groupOf: {},
         goal: { target: 100, reward: '', progress: 0 },
@@ -79,6 +87,8 @@
         clean: { ...base.clean, ...(data.clean || {}) },
         today: { ...base.today, ...(data.today || {}) },
         signal: { ...base.signal, ...(data.signal || {}) },
+        roles: { ...base.roles, ...(data.roles || {}) },
+        submit: { ...base.submit, ...(data.submit || {}) },
         praise: { ...base.praise, ...(data.praise || {}), goal: { ...base.praise.goal, ...((data.praise || {}).goal || {}) } }
       };
     } catch (e) {
@@ -185,6 +195,8 @@
     if (tab === 'today') renderToday();
     if (tab === 'signal') renderSignal();
     if (tab === 'praise') renderPraise();
+    if (tab === 'roles') renderRoles();
+    if (tab === 'submit') renderSubmit();
   }
 
   // =====================================================
@@ -2145,6 +2157,244 @@
   document.addEventListener('fullscreenchange', () => { if (currentTab === 'praise') setTimeout(renderPraise, 30); });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && $('#prStage').classList.contains('pseudo-full')) { $('#prStage').classList.remove('pseudo-full'); renderPraise(); }
+  });
+
+  // =====================================================
+  // 역할 배정 (1인 1역)
+  // =====================================================
+  const RL = () => state.roles;
+  const ROLE_PERIOD = { week: 7, twoweek: 14, month: 30, semester: 120 };
+  const ROLE_PERIOD_NAME = { week: '매주', twoweek: '2주마다', month: '매달', semester: '한 학기마다' };
+  let rolePreview = null;
+  const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // 일자리마다 인원만큼 칸으로 펼치기
+  function roleSlots() {
+    const out = [];
+    RL().jobs.forEach((j, ji) => { for (let k = 0; k < Math.max(1, j.count || 1); k++) out.push(ji); });
+    return out;
+  }
+  function makeRoleAssign(method) {
+    const R = RL(), slots = roleSlots();
+    const ids = state.students.map(s => s.id);
+    const prev = R.assign || [];
+    let order;
+    if (method === 'order') {
+      order = ids.slice();
+    } else if (method === 'rotate' && prev.some(v => v != null)) {
+      // 지금 칸에서 한 칸씩 다음 일로
+      order = new Array(Math.max(slots.length, ids.length)).fill(null);
+      const placed = new Set();
+      prev.forEach((id, k) => {
+        if (id == null || !ids.includes(id)) return;
+        order[(k + 1) % Math.max(slots.length, ids.length)] = id; placed.add(id);
+      });
+      const rest = ids.filter(id => !placed.has(id));
+      for (let k = 0; k < order.length && rest.length; k++) if (order[k] == null) order[k] = rest.shift();
+    } else {
+      // 지난번과 같은 일을 피해서 섞기
+      const recent = (R.history || []).slice(0, 2);
+      let best = null, bestScore = Infinity;
+      for (let t = 0; t < 400 && bestScore > 0; t++) {
+        const perm = shuffle(ids);
+        let score = 0;
+        perm.forEach((id, k) => {
+          if (k >= slots.length) return;
+          recent.forEach((h, w) => { const was = h.indexOf(id); if (was >= 0 && slots[was] === slots[k]) score += w ? 1 : 5; });
+        });
+        if (score < bestScore) { bestScore = score; best = perm; }
+      }
+      order = best;
+    }
+    return slots.map((_, k) => (order[k] != null ? order[k] : null));
+  }
+  function roleNextDate() {
+    const R = RL();
+    if (!R.startedAt) return null;
+    return new Date(R.startedAt + ROLE_PERIOD[R.period || 'week'] * 86400000);
+  }
+  function renderRoles() {
+    const R = RL(), slots = roleSlots();
+    $$('#roleMethod button').forEach(b => b.classList.toggle('on', b.dataset.m === R.method));
+    $('#rolePeriod').value = R.period;
+    $('#roleCheck').checked = !!R.check;
+    const assign = rolePreview || R.assign || [];
+    const today = dateKey();
+    const done = (R.done && R.done.date === today) ? R.done.slots : {};
+    const ids = new Set(state.students.map(s => s.id));
+    const prevAssign = R.assign || [];
+    $('#roleGrid').innerHTML = slots.length ? slots.map((ji, k) => {
+      const id = assign[k] != null && ids.has(assign[k]) ? assign[k] : null;
+      const before = rolePreview && prevAssign[k] != null && ids.has(prevAssign[k]) ? nameOf(prevAssign[k]) : '';
+      return `<div class="role-card${!rolePreview && R.check && done[k] ? ' done' : ''}${id == null ? ' empty' : ''}" data-k="${k}">
+        <div class="role-job">${esc(R.jobs[ji].name)}</div>
+        <div class="role-name">${id != null ? esc(nameOf(id)) : '빈칸'}</div>
+        ${before ? `<div class="role-before">지금: ${esc(before)}</div>` : ''}
+        ${!rolePreview && R.check && done[k] ? '<div class="role-stamp">완료</div>' : ''}
+      </div>`;
+    }).join('') : '<div class="empty">역할 목록을 먼저 만들어 주세요.</div>';
+    const assigned = new Set(assign.filter(v => v != null));
+    const free = state.students.filter(s => !assigned.has(s.id));
+    $('#roleFree').innerHTML = free.length ? '역할이 없는 학생: ' + free.map(s => `<span class="chip">${esc(s.name)}</span>`).join('') : '';
+    $('#rolePreviewBar').classList.toggle('hidden', !rolePreview);
+    $('#roleMake').classList.toggle('hidden', !!rolePreview);
+    const next = roleNextDate();
+    let info = `역할 ${slots.length}칸 · 학생 ${state.students.length}명 · ${ROLE_PERIOD_NAME[R.period]} 바꿔요.`;
+    if (next) info += ` 다음 바꿀 날: ${next.getMonth() + 1}월 ${next.getDate()}일` + (next <= new Date() ? ' (바꿀 때가 됐어요!)' : '');
+    if (R.check && !rolePreview) info += ' · 하교 전에 맡은 일을 했으면 카드를 눌러 완료 표시해요.';
+    $('#roleInfo').textContent = info;
+  }
+  function renderRoleJobs() {
+    $('#roleJobList').innerHTML = RL().jobs.map((j, i) => `
+      <div class="area-row" data-i="${i}">
+        <input type="text" class="job-name" value="${esc(j.name)}" maxlength="20" placeholder="역할 이름">
+        <label class="field"><select class="job-count">${[1, 2, 3, 4].map(n => `<option ${n === (j.count || 1) ? 'selected' : ''}>${n}</option>`).join('')}</select> 명</label>
+        <button class="btn ghost job-del" title="지우기">✕</button>
+      </div>`).join('') + `<div class="hint">역할 ${roleSlots().length}칸 · 학생 ${state.students.length}명</div>`;
+  }
+  $('#roleMethod').addEventListener('click', e => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    RL().method = b.dataset.m; save(); renderRoles();
+  });
+  $('#rolePeriod').addEventListener('change', e => { RL().period = e.target.value; save(); renderRoles(); });
+  $('#roleCheck').addEventListener('change', e => { RL().check = e.target.checked; save(); renderRoles(); });
+  $('#roleMake').addEventListener('click', () => {
+    if (!state.students.length) { toast('학생 명단을 먼저 넣어 주세요.'); return; }
+    if (!RL().jobs.length) { toast('역할 목록을 먼저 만들어 주세요.'); return; }
+    rolePreview = makeRoleAssign(RL().method);
+    renderRoles();
+  });
+  $('#roleAgain').addEventListener('click', () => { rolePreview = makeRoleAssign(RL().method === 'order' ? 'shuffle' : RL().method); renderRoles(); });
+  $('#roleCancel').addEventListener('click', () => { rolePreview = null; renderRoles(); });
+  $('#roleApply').addEventListener('click', () => {
+    const R = RL();
+    if (R.assign && R.assign.some(v => v != null)) R.history = [R.assign, ...(R.history || [])].slice(0, 4);
+    R.assign = rolePreview; R.startedAt = Date.now(); R.done = null;
+    rolePreview = null;
+    save(); renderRoles();
+    toast('새 역할을 정했어요! 안내판 아침 화면에도 보여요.');
+  });
+  $('#roleGrid').addEventListener('click', e => {
+    const card = e.target.closest('.role-card'); if (!card || rolePreview) return;
+    const R = RL();
+    if (!R.check) return;
+    const today = dateKey();
+    if (!R.done || R.done.date !== today) R.done = { date: today, slots: {} };
+    const k = card.dataset.k;
+    if (R.done.slots[k]) delete R.done.slots[k]; else { R.done.slots[k] = true; beep(1046, 0.1, 0.15); }
+    save(); renderRoles();
+  });
+  $('#roleJobsBtn').addEventListener('click', () => { $('#roleJobs').classList.toggle('hidden'); renderRoleJobs(); });
+  $('#roleJobsDone').addEventListener('click', () => { $('#roleJobs').classList.add('hidden'); renderRoles(); });
+  $('#roleJobAdd').addEventListener('click', () => { RL().jobs.push({ name: '', count: 1 }); save(); renderRoleJobs(); });
+  $('#roleJobList').addEventListener('input', e => {
+    const row = e.target.closest('.area-row'); if (!row || !e.target.classList.contains('job-name')) return;
+    RL().jobs[+row.dataset.i].name = e.target.value; save();
+  });
+  $('#roleJobList').addEventListener('change', e => {
+    const row = e.target.closest('.area-row'); if (!row || !e.target.classList.contains('job-count')) return;
+    RL().jobs[+row.dataset.i].count = +e.target.value; save(); renderRoleJobs();
+  });
+  $('#roleJobList').addEventListener('click', e => {
+    const del = e.target.closest('.job-del'); if (!del) return;
+    RL().jobs.splice(+del.closest('.area-row').dataset.i, 1); RL().assign = []; save(); renderRoleJobs();
+  });
+  $('#rolePrint').addEventListener('click', () => {
+    const R = RL(), slots = roleSlots();
+    if (!(R.assign || []).some(v => v != null)) { toast('먼저 역할을 정해 주세요.'); return; }
+    printHTML(`<h2>우리 반 1인 1역</h2><table class="p-list">${slots.map((ji, k) =>
+      `<tr><th>${esc(R.jobs[ji].name)}</th><td>${esc(R.assign[k] != null ? nameOf(R.assign[k]) : '')}</td></tr>`).join('')}</table>`);
+  });
+  $('#roleFull').addEventListener('click', () => {
+    const el = $('#roleStage');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else el.requestFullscreen().catch(() => toast('크게 보기를 열 수 없어요.'));
+  });
+  // 안내판에서 쓰는 오늘의 역할
+  function currentRoles() {
+    const R = RL(), slots = roleSlots(), ids = new Set(state.students.map(s => s.id));
+    return slots.map((ji, k) => ({ job: R.jobs[ji].name, id: (R.assign || [])[k] })).filter(r => r.id != null && ids.has(r.id));
+  }
+
+  // =====================================================
+  // 제출 확인판
+  // =====================================================
+  const SB = () => state.submit;
+  function curSubmit() { return SB().items.find(it => it.id === SB().cur) || SB().items[0] || null; }
+  function renderSubmit() {
+    const S = SB();
+    const it = curSubmit();
+    $('#subList').innerHTML = S.items.length ? S.items.map(x => {
+      const n = state.students.filter(st => x.done[st.id]).length;
+      return `<button class="sub-item${it && x.id === it.id ? ' on' : ''}" data-id="${x.id}"><b>${esc(x.title)}</b><small>${esc(x.date.slice(5).replace('-', '/'))} · ${n}/${state.students.length}</small></button>`;
+    }).join('') : '<div class="hint">왼쪽 위 ＋ 새 확인으로 만들어요.</div>';
+    $('#subMissingOnly').checked = !!S.onlyMissing;
+    if (!it) {
+      $('#subTitle').textContent = '';
+      $('#subGrid').innerHTML = '<div class="empty">과제나 안내장 회신을 확인할 때 써요.<br>＋ 새 확인을 눌러 주세요.</div>';
+      $('#subCount').textContent = '';
+      return;
+    }
+    $('#subTitle').textContent = it.title;
+    const list = state.students.filter(st => !S.onlyMissing || !it.done[st.id]);
+    $('#subGrid').innerHTML = list.length ? list.map(st => {
+      const no = state.students.indexOf(st) + 1;
+      return `<button class="sub-card${it.done[st.id] ? ' done' : ''}${st.absent ? ' absent' : ''}" data-id="${st.id}">
+        <span class="no">${no}</span><span class="nm">${esc(st.name)}</span>${it.done[st.id] ? '<span class="stamp">냈어요</span>' : ''}</button>`;
+    }).join('') : '<div class="empty">🎉 모두 냈어요!</div>';
+    const doneN = state.students.filter(st => it.done[st.id]).length;
+    $('#subCount').innerHTML = `낸 학생 <b>${doneN}</b> / ${state.students.length}명 · 아직 <b>${state.students.length - doneN}</b>명`;
+  }
+  function addSubmit() {
+    const title = $('#subNew').value.trim();
+    if (!title) { $('#subNew').focus(); toast('무엇을 확인할지 적어 주세요. 예: 수학 익힘책'); return; }
+    const S = SB();
+    const id = (S.nextId = (S.nextId || 1) + 1);
+    S.items.unshift({ id, title, date: dateKey(), done: {} });
+    if (S.items.length > 60) S.items.length = 60;
+    S.cur = id;
+    $('#subNew').value = '';
+    save(); renderSubmit();
+  }
+  $('#subAdd').addEventListener('click', addSubmit);
+  $('#subNew').addEventListener('keydown', e => { if (e.key === 'Enter') addSubmit(); });
+  $('#subList').addEventListener('click', e => {
+    const b = e.target.closest('[data-id]'); if (!b) return;
+    SB().cur = +b.dataset.id; save(); renderSubmit();
+  });
+  $('#subGrid').addEventListener('click', e => {
+    const b = e.target.closest('.sub-card'); if (!b) return;
+    const it = curSubmit(); if (!it) return;
+    const id = +b.dataset.id;
+    if (it.done[id]) delete it.done[id]; else { it.done[id] = true; beep(988, 0.08, 0.15); }
+    save(); renderSubmit();
+  });
+  $('#subMissingOnly').addEventListener('change', e => { SB().onlyMissing = e.target.checked; save(); renderSubmit(); });
+  $('#subAll').addEventListener('click', () => {
+    const it = curSubmit(); if (!it) return;
+    state.students.forEach(st => { if (!st.absent) it.done[st.id] = true; });
+    save(); renderSubmit();
+  });
+  $('#subClear').addEventListener('click', () => {
+    const it = curSubmit(); if (!it) return;
+    if (!confirm(`'${it.title}' 표시를 모두 지울까요?`)) return;
+    it.done = {}; save(); renderSubmit();
+  });
+  $('#subDelete').addEventListener('click', () => {
+    const it = curSubmit(); if (!it) return;
+    if (!confirm(`'${it.title}' 확인을 지울까요?`)) return;
+    SB().items = SB().items.filter(x => x !== it); SB().cur = SB().items[0] ? SB().items[0].id : null;
+    save(); renderSubmit();
+  });
+  $('#subPrint').addEventListener('click', () => {
+    const it = curSubmit(); if (!it) return;
+    const missing = state.students.filter(st => !it.done[st.id]);
+    printHTML(`<h2>${esc(it.title)} <small>${esc(it.date)}</small></h2><p>아직 안 낸 학생 ${missing.length}명</p>` +
+      `<table class="p-list">${missing.map(st => `<tr><td>${state.students.indexOf(st) + 1}</td><td>${esc(st.name)}</td></tr>`).join('')}</table>`);
+  });
+  $('#subFull').addEventListener('click', () => {
+    const el = $('#subStage');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else el.requestFullscreen().catch(() => toast('크게 보기를 열 수 없어요.'));
   });
 
   // ---------------- 시작 ----------------

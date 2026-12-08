@@ -24,6 +24,8 @@
     <button class="nav-btn" data-tab="pick"><span class="ico">🎲</span>랜덤 뽑기</button>
     <button class="nav-btn" data-tab="timer"><span class="ico">⏰</span>타이머</button>
     <button class="nav-btn" data-tab="clean"><span class="ico">🧹</span>청소 당번</button>
+    <button class="nav-btn" data-tab="roles"><span class="ico">🙋</span>역할 배정</button>
+    <button class="nav-btn" data-tab="submit"><span class="ico">✅</span>제출 확인판</button>
     <button class="nav-btn" data-tab="roster"><span class="ico">📋</span>학생 명단</button>
     <button class="nav-btn" data-tab="board"><span class="ico">🖍️</span>판서·확대</button>
     <div class="side-foot">
@@ -462,6 +464,87 @@
     </section>
 
     <!-- 판서·확대 -->
+    <!-- 디자인 필요: 역할 배정 -->
+    <section class="tab" id="tab-roles">
+      <header class="tab-head">
+        <div>
+          <h1>역할 배정</h1>
+          <p class="hint">1인 1역을 정해요. 바꾸기 전에 미리 보고, 마음에 들면 정해요. 정한 역할은 안내판 아침 화면에도 보여요.</p>
+        </div>
+        <div class="head-actions">
+          <div class="seg" id="roleMethod">
+            <button data-m="rotate" class="on">🔁 한 칸씩 돌리기</button>
+            <button data-m="shuffle">🎲 섞기</button>
+            <button data-m="order">🔢 번호 순서대로</button>
+          </div>
+          <label class="field">바꾸는 때 <select class="sel" id="rolePeriod">
+            <option value="week">매주</option><option value="twoweek">2주마다</option><option value="month">매달</option><option value="semester">한 학기마다</option>
+          </select></label>
+          <button class="btn ghost" id="roleJobsBtn">역할 목록</button>
+          <button class="btn primary big" id="roleMake">✨ 새로 정하기</button>
+        </div>
+      </header>
+      <div class="clean-areas hidden" id="roleJobs">
+        <div class="hint">역할 이름과 인원을 정하세요. 역할 칸이 학생보다 적으면 역할이 없는 학생이 생겨요.</div>
+        <div id="roleJobList"></div>
+        <div class="row-gap">
+          <button class="btn ghost" id="roleJobAdd">＋ 역할 추가</button>
+          <button class="btn primary" id="roleJobsDone">목록 끝</button>
+        </div>
+      </div>
+      <div class="role-preview hidden" id="rolePreviewBar">
+        <b>미리 보기예요.</b> 마음에 들면 정하기를 눌러요.
+        <button class="btn primary" id="roleApply">이대로 정하기</button>
+        <button class="btn ghost" id="roleAgain">다시 섞기</button>
+        <button class="btn ghost" id="roleCancel">그만두기</button>
+      </div>
+      <div class="role-stage" id="roleStage">
+        <div class="role-grid" id="roleGrid"></div>
+      </div>
+      <div class="hint" id="roleFree"></div>
+      <div class="seat-foot">
+        <div class="hint" id="roleInfo"></div>
+        <div class="row-gap">
+          <label class="check"><input type="checkbox" id="roleCheck"> 하교 전 완료 표시</label>
+          <button class="btn ghost" id="roleFull">⛶ 크게 보기</button>
+          <button class="btn ghost" id="rolePrint">🖨️ 인쇄</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 디자인 필요: 제출 확인판 -->
+    <section class="tab" id="tab-submit">
+      <header class="tab-head">
+        <div>
+          <h1>제출 확인판</h1>
+          <p class="hint">과제나 안내장 회신을 낸 학생 이름을 누르면 도장이 찍혀요. 못 낸 학생만 모아 볼 수 있어요.</p>
+        </div>
+        <div class="head-actions">
+          <input type="text" class="wide-in" id="subNew" maxlength="30" placeholder="예: 수학 익힘책, 체험학습 동의서">
+          <button class="btn primary big" id="subAdd">＋ 새 확인</button>
+        </div>
+      </header>
+      <div class="sub-body">
+        <aside class="sub-list" id="subList"></aside>
+        <div class="sub-main">
+          <div class="sub-stage" id="subStage">
+            <div class="sub-head"><h2 id="subTitle"></h2><div class="sub-count" id="subCount"></div></div>
+            <div class="sub-grid" id="subGrid"></div>
+          </div>
+          <div class="seat-foot">
+            <label class="check"><input type="checkbox" id="subMissingOnly"> 못 낸 학생만 보기</label>
+            <div class="row-gap">
+              <button class="btn ghost" id="subAll">모두 냄</button>
+              <button class="btn ghost" id="subClear">표시 지우기</button>
+              <button class="btn ghost" id="subDelete">이 확인 지우기</button>
+              <button class="btn ghost" id="subFull">⛶ 크게 보기</button>
+              <button class="btn ghost" id="subPrint">🖨️ 못 낸 학생 인쇄</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="tab" id="tab-board">
       <header class="tab-head">
         <div>
