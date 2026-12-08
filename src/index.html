@@ -45,7 +45,12 @@
           <p class="hint">TV나 전자칠판에 띄워 두세요. 시간표는 요일에 맞춰 자동으로 바뀌고, 지금 몇 교시인지 알려 줘요.</p>
         </div>
         <div class="head-actions">
+          <div class="seg" id="todayScene" title="안내판 장면 (자동이면 시간에 맞춰 바뀌어요)">
+            <button data-sc="auto">자동</button><button data-sc="morning">아침</button><button data-sc="normal">수업</button><button data-sc="home">하교</button>
+          </div>
           <button class="btn ghost" id="todaySetupBtn">🗓️ 시간표 설정</button>
+          <button class="btn ghost" id="todayMoreBtn">⚙️ 안내판 설정</button>
+          <button class="btn ghost" id="todayWeekPrint" title="고르고 있는 날짜의 주를 주간학습안내로 인쇄해요">🖨️ 주간학습안내</button>
           <button class="btn primary big" id="todayFull">⛶ 크게 보기</button>
         </div>
       </header>
@@ -67,6 +72,49 @@
         <div class="row-gap"><button class="btn primary" id="todaySetupDone">설정 끝</button></div>
       </div>
 
+      <!-- 디자인 필요: 안내판 설정 -->
+      <div class="today-setup hidden" id="todayMore">
+        <div class="setup-cols">
+          <div>
+            <h3>🌅 아침에 할 일</h3>
+            <div class="hint">아침 장면에 나와요. 한 줄에 하나씩.</div>
+            <textarea id="tmTodo" rows="5" placeholder="손 씻기&#10;알림장 내기&#10;아침 독서"></textarea>
+            <h3>📅 행사 (디데이)</h3>
+            <div class="hint">60일 안에 있는 행사가 안내판에 디데이로 나와요.</div>
+            <div id="tmEvents"></div>
+            <button class="btn ghost" id="tmEventAdd">＋ 행사 넣기</button>
+            <h3>🔔 시각 알람</h3>
+            <div class="hint">평일 정해진 시각에 어느 화면에서든 크게 알려 줘요.</div>
+            <div id="tmAlarms"></div>
+            <button class="btn ghost" id="tmAlarmAdd">＋ 알람 넣기</button>
+          </div>
+          <div>
+            <h3>🍚 급식</h3>
+            <div class="hint" id="mealSchool"></div>
+            <div class="row-gap">
+              <input type="text" id="mealSchoolName" placeholder="학교 이름 (예: 우리초등학교)" maxlength="30">
+              <button class="btn ghost" id="mealSearch">학교 찾기</button>
+              <button class="btn ghost" id="mealFetch">급식 다시 가져오기</button>
+            </div>
+            <div id="mealResults" class="chip-row"></div>
+            <label class="check"><input type="checkbox" id="mealShow"> 안내판에 오늘 급식 보이기</label>
+            <div class="hint" id="mealCount"></div>
+            <details>
+              <summary>인터넷으로 못 가져올 때: 붙여 넣기</summary>
+              <div class="hint">줄마다 날짜를 적어 주세요. 예) 12/9 잡곡밥, 미역국, 불고기</div>
+              <textarea id="mealPaste" rows="5" placeholder="12/9 잡곡밥, 미역국, 불고기&#10;12/10 카레라이스, 깍두기"></textarea>
+              <button class="btn ghost" id="mealPasteApply">붙여 넣은 급식 넣기</button>
+            </details>
+            <details>
+              <summary>나이스 인증키 (없어도 돼요)</summary>
+              <div class="hint">open.neis.go.kr 에서 받은 키가 있으면 한 번에 더 빨리 가져와요.</div>
+              <input type="text" id="mealKey" placeholder="인증키" maxlength="64">
+            </details>
+          </div>
+        </div>
+        <div class="row-gap"><button class="btn primary" id="todayMoreDone">설정 끝</button></div>
+      </div>
+
       <div class="today-body">
         <div class="today-board" id="todayBoard">
           <div class="tb-top">
@@ -74,6 +122,29 @@
             <div class="tb-clock" id="tbClock"></div>
           </div>
           <div class="tb-now" id="tbNow"></div>
+          <!-- 디자인 필요: 생일·디데이·급식 띠, 아침·하교 장면 -->
+          <div class="tb-extra hidden" id="tbExtra"></div>
+          <div class="tb-scene tb-morning" id="tbMorning">
+            <div class="tb-col">
+              <div class="tb-h">🌅 아침에 할 일</div>
+              <ul class="tb-bullets" id="tbMorningTodo"></ul>
+            </div>
+            <div class="tb-col">
+              <div class="tb-h">🙋 오늘의 1인 1역</div>
+              <ul class="tb-bullets tb-roles" id="tbMorningRoles"></ul>
+            </div>
+          </div>
+          <div class="tb-scene tb-home" id="tbHome">
+            <div class="tb-home-title">🏠 오늘도 수고했어요! 다음 날 <b id="tbHomeDay"></b></div>
+            <div class="tb-col">
+              <div class="tb-h">🎒 챙길 준비물</div>
+              <ul class="tb-bullets" id="tbHomeItems"></ul>
+            </div>
+            <div class="tb-col">
+              <div class="tb-h">📌 꼭 기억해요</div>
+              <ul class="tb-bullets" id="tbHomeNotices"></ul>
+            </div>
+          </div>
           <div class="tb-main">
             <div class="tb-col tb-tt">
               <div class="tb-h">오늘 시간표</div>

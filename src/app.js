@@ -24,7 +24,9 @@
         timetable: [[], [], [], [], []],
         periods: JSON.parse(JSON.stringify(window.DEFAULT_PERIODS || [])),
         lunch: { ...(window.DEFAULT_LUNCH || { after: 4, start: '12:10', end: '13:00' }) },
-        days: {}
+        days: {},
+        scene: 'auto', morningTodo: '', events: [], alarms: [],
+        meal: { office: '', school: '', schoolName: '', days: {}, show: true, key: '', fetched: 0 }
       },
       signal: { act: 0, lamp: null, show: { act: true, light: true, noise: true }, threshold: 70, bell: true },
       roles: {
@@ -85,7 +87,7 @@
         pick: { ...base.pick, ...(data.pick || {}) },
         timer: { ...base.timer, ...(data.timer || {}) },
         clean: { ...base.clean, ...(data.clean || {}) },
-        today: { ...base.today, ...(data.today || {}) },
+        today: { ...base.today, ...(data.today || {}), meal: { ...base.today.meal, ...((data.today || {}).meal || {}) } },
         signal: { ...base.signal, ...(data.signal || {}) },
         roles: { ...base.roles, ...(data.roles || {}) },
         submit: { ...base.submit, ...(data.submit || {}) },
@@ -1686,6 +1688,7 @@
     $('#tbNotices').innerHTML = bul(lines(dd.notices), '없어요');
     $('#tbQuote').textContent = dd.quote || '';
     $('#tbQuote').classList.toggle('hidden', !dd.quote);
+    renderBoardExtras(now, list, st);
   }
   function renderTodayEdit() {
     const isToday = dkey(editDate) === dkey(new Date());
@@ -1698,6 +1701,268 @@
   }
   function renderToday() { renderBoardLive(); renderTodayEdit(); }
   setInterval(() => { if (currentTab === 'today') renderBoardLive(); }, 5000);
+
+  // ---------- 안내판 장면 · 생일 · 디데이 · 급식 · 알람 ----------
+  function birthdaysOn(d) {
+    const md = `${d.getMonth() + 1}-${d.getDate()}`;
+    return state.students.filter(st => st.birth && st.birth.split('-').map(Number).join('-') === md);
+  }
+  function upcomingEvents(d) {
+    const base = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    return (state.today.events || []).map(ev => {
+      const t = Date.parse(ev.date + 'T00:00:00');
+      return { ...ev, days: Math.round((t - base) / 86400000) };
+    }).filter(ev => !isNaN(ev.days) && ev.days >= 0 && ev.days <= 60).sort((a, b) => a.days - b.days);
+  }
+  function mealOn(d) { return ((state.today.meal || {}).days || {})[dkey(d)] || ''; }
+  // 다음 학교 가는 날 (주말 건너뛰기)
+  function nextSchoolDay(d) {
+    const n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    while (n.getDay() === 0 || n.getDay() === 6) n.setDate(n.getDate() + 1);
+    return n;
+  }
+  function boardScene(list, st) {
+    const want = state.today.scene || 'auto';
+    if (want !== 'auto') return want;
+    if (!list || !list.length || !st) return 'normal';
+    const now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+    if (m < toMin(list[0].start)) return 'morning';
+    if (st.done) return 'home';
+    return 'normal';
+  }
+  function renderBoardExtras(now, list, st) {
+    const scene = boardScene(list, st);
+    const board = $('#todayBoard');
+    ['normal', 'morning', 'home'].forEach(sc => board.classList.toggle('scene-' + sc, scene === sc));
+    $$('#todayScene button').forEach(b => b.classList.toggle('on', b.dataset.sc === (state.today.scene || 'auto')));
+    // 생일, 디데이, 급식 띠
+    const chips = [];
+    const bdays = birthdaysOn(now);
+    if (bdays.length) chips.push(`<div class="tb-chip birthday">🎂 오늘은 <b>${bdays.map(s => esc(s.name)).join(', ')}</b>의 생일이에요!</div>`);
+    upcomingEvents(now).slice(0, 2).forEach(ev =>
+      chips.push(`<div class="tb-chip dday">📅 ${esc(ev.name)} <b>${ev.days === 0 ? '오늘!' : 'D-' + ev.days}</b></div>`));
+    const meal = mealOn(now);
+    if (meal && (state.today.meal || {}).show !== false) chips.push(`<div class="tb-chip meal">🍚 ${esc(meal.replace(/\n/g, ' · '))}</div>`);
+    $('#tbExtra').innerHTML = chips.join('');
+    $('#tbExtra').classList.toggle('hidden', !chips.length);
+    // 아침 장면
+    if (scene === 'morning') {
+      const todo = lines(state.today.morningTodo);
+      $('#tbMorningTodo').innerHTML = todo.length ? todo.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="tb-empty">안내판 설정에서 적어 주세요</li>';
+      const roles = currentRoles();
+      $('#tbMorningRoles').innerHTML = roles.length
+        ? roles.map(r => `<li><span class="rj">${esc(r.job)}</span> <b>${esc(nameOf(r.id))}</b></li>`).join('')
+        : '<li class="tb-empty">역할 배정 메뉴에서 정하면 여기에 나와요</li>';
+    }
+    // 하교 장면: 다음 학교 가는 날 준비물과 알림
+    if (scene === 'home') {
+      const nd = nextSchoolDay(now), nx = dayData(nd), td = dayData(now);
+      const items = lines(nx.items).length ? lines(nx.items) : lines(td.items);
+      const notes = lines(nx.notices).length ? lines(nx.notices) : lines(td.notices);
+      $('#tbHomeDay').textContent = `${nd.getMonth() + 1}월 ${nd.getDate()}일 (${WEEK[nd.getDay()]})`;
+      const bul = arr => arr.length ? arr.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="tb-empty">없어요</li>';
+      $('#tbHomeItems').innerHTML = bul(items);
+      $('#tbHomeNotices').innerHTML = bul(notes);
+    }
+  }
+  $('#todayScene').addEventListener('click', e => {
+    const b = e.target.closest('[data-sc]'); if (!b) return;
+    state.today.scene = b.dataset.sc; save(); renderBoardLive();
+  });
+
+  // 정해진 시각 알람 (어느 화면에 있어도)
+  const firedAlarms = new Set();
+  function checkAlarms() {
+    const now = new Date();
+    if (now.getDay() === 0 || now.getDay() === 6) return;
+    const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    (state.today.alarms || []).forEach(a => {
+      if (!a.on || a.time !== hm || !a.text) return;
+      const key = dkey(now) + ' ' + a.time + ' ' + a.text;
+      if (firedAlarms.has(key)) return;
+      firedAlarms.add(key);
+      [0, 0.25, 0.5].forEach(w => beep(1175, 0.25, 0.3, w));
+      showBigAlert('🔔 ' + a.text);
+    });
+  }
+  setInterval(checkAlarms, 5000);
+
+  // 안내판 설정
+  function renderTodayMore() {
+    const T2 = state.today;
+    $('#tmTodo').value = T2.morningTodo || '';
+    $('#tmEvents').innerHTML = (T2.events || []).map((ev, i) => `
+      <div class="area-row" data-i="${i}"><input type="text" class="ev-name" value="${esc(ev.name)}" maxlength="20" placeholder="행사 이름">
+      <input type="date" class="ev-date" value="${esc(ev.date)}"><button class="btn ghost ev-del" title="지우기">✕</button></div>`).join('') || '<div class="hint">아직 없어요.</div>';
+    $('#tmAlarms').innerHTML = (T2.alarms || []).map((a, i) => `
+      <div class="area-row" data-i="${i}"><input type="checkbox" class="al-on" ${a.on ? 'checked' : ''} title="켜기">
+      <input type="time" class="al-time" value="${esc(a.time)}"><input type="text" class="al-text" value="${esc(a.text)}" maxlength="30" placeholder="예: 우유 마시기">
+      <button class="btn ghost al-del" title="지우기">✕</button></div>`).join('') || '<div class="hint">아직 없어요.</div>';
+    const M = T2.meal;
+    $('#mealSchool').textContent = M.schoolName ? `${M.schoolName}` : '아직 학교를 정하지 않았어요.';
+    $('#mealShow').checked = M.show !== false;
+    const cnt = Object.keys(M.days || {}).length;
+    $('#mealCount').textContent = cnt ? `급식 ${cnt}일 치가 들어 있어요.` : '';
+  }
+  $('#todayMoreBtn').addEventListener('click', () => { $('#todayMore').classList.toggle('hidden'); renderTodayMore(); });
+  $('#todayMoreDone').addEventListener('click', () => { $('#todayMore').classList.add('hidden'); renderBoardLive(); });
+  $('#tmTodo').addEventListener('input', e => { state.today.morningTodo = e.target.value; save(); renderBoardLive(); });
+  $('#tmEventAdd').addEventListener('click', () => { state.today.events.push({ name: '', date: dkey(new Date()) }); save(); renderTodayMore(); });
+  $('#tmAlarmAdd').addEventListener('click', () => { state.today.alarms.push({ time: '09:10', text: '', on: true }); save(); renderTodayMore(); });
+  $('#tmEvents').addEventListener('input', e => {
+    const row = e.target.closest('.area-row'); if (!row) return;
+    const ev = state.today.events[+row.dataset.i];
+    if (e.target.classList.contains('ev-name')) ev.name = e.target.value;
+    if (e.target.classList.contains('ev-date')) ev.date = e.target.value;
+    save(); renderBoardLive();
+  });
+  $('#tmEvents').addEventListener('click', e => {
+    const d = e.target.closest('.ev-del'); if (!d) return;
+    state.today.events.splice(+d.closest('.area-row').dataset.i, 1); save(); renderTodayMore(); renderBoardLive();
+  });
+  $('#tmAlarms').addEventListener('input', e => {
+    const row = e.target.closest('.area-row'); if (!row) return;
+    const a = state.today.alarms[+row.dataset.i];
+    if (e.target.classList.contains('al-time')) a.time = e.target.value;
+    if (e.target.classList.contains('al-text')) a.text = e.target.value;
+    if (e.target.classList.contains('al-on')) a.on = e.target.checked;
+    save();
+  });
+  $('#tmAlarms').addEventListener('change', e => {
+    const row = e.target.closest('.area-row'); if (!row || !e.target.classList.contains('al-on')) return;
+    state.today.alarms[+row.dataset.i].on = e.target.checked; save();
+  });
+  $('#tmAlarms').addEventListener('click', e => {
+    const d = e.target.closest('.al-del'); if (!d) return;
+    state.today.alarms.splice(+d.closest('.area-row').dataset.i, 1); save(); renderTodayMore();
+  });
+
+  // 급식: 나이스 교육정보 개방 포털 (인터넷이 안 되면 붙여 넣기)
+  const NEIS = 'https://open.neis.go.kr/hub/';
+  async function neis(path, params) {
+    if (!hasApp || !window.helper.neis) throw new Error('설치한 프로그램에서만 급식을 가져올 수 있어요.');
+    const q = new URLSearchParams({ Type: 'json', ...params });
+    const key = (state.today.meal.key || '').trim();
+    if (key) q.set('KEY', key);
+    const r = await window.helper.neis(NEIS + path + '?' + q.toString());
+    if (!r || !r.ok) throw new Error('나이스에 연결하지 못했어요. 학교 인터넷이 막혀 있으면 아래에 붙여 넣어 주세요.');
+    const d = JSON.parse(r.text);
+    const block = d[path];
+    if (!block) {
+      const res = d.RESULT || {};
+      if (res.CODE === 'INFO-200') return [];
+      throw new Error(res.MESSAGE || '나이스에서 자료를 받지 못했어요.');
+    }
+    return (block[1] && block[1].row) || [];
+  }
+  const cleanDish = t => String(t || '').split(/<br\s*\/?>/i).map(x => x.replace(/\([\d.\s]*\)/g, '').replace(/[*#]/g, '').trim()).filter(Boolean).join('\n');
+  $('#mealSearch').addEventListener('click', async () => {
+    const name = $('#mealSchoolName').value.trim();
+    if (!name) { toast('학교 이름을 적어 주세요.'); return; }
+    $('#mealResults').innerHTML = '<span class="hint">찾는 중…</span>';
+    try {
+      const rows = await neis('schoolInfo', { pIndex: 1, pSize: 5, SCHUL_NM: name });
+      $('#mealResults').innerHTML = rows.length ? rows.map(r =>
+        `<button class="chip-btn" data-of="${esc(r.ATPT_OFCDC_SC_CODE)}" data-sc="${esc(r.SD_SCHUL_CODE)}" data-nm="${esc(r.SCHUL_NM)}">${esc(r.SCHUL_NM)} <small>${esc((r.ORG_RDNMA || '').split(' ').slice(0, 2).join(' '))}</small></button>`).join('')
+        : '<span class="hint">찾는 학교가 없어요. 이름을 다시 확인해 주세요.</span>';
+    } catch (err) { $('#mealResults').innerHTML = `<span class="hint">${esc(err.message)}</span>`; }
+  });
+  $('#mealResults').addEventListener('click', async e => {
+    const b = e.target.closest('[data-sc]'); if (!b) return;
+    Object.assign(state.today.meal, { office: b.dataset.of, school: b.dataset.sc, schoolName: b.dataset.nm });
+    save(); $('#mealResults').innerHTML = '';
+    renderTodayMore();
+    await fetchMeals(true);
+  });
+  async function fetchMeals(loud) {
+    const M = state.today.meal;
+    if (!M.school || !hasApp) return;
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth(), 1), to = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+    const ymd = d => dkey(d).replace(/-/g, '');
+    try {
+      const key = (M.key || '').trim();
+      const size = key ? 100 : 5;
+      let all = [];
+      for (let page = 1; page <= (key ? 1 : 14); page++) {
+        const rows = await neis('mealServiceDietInfo', { ATPT_OFCDC_SC_CODE: M.office, SD_SCHUL_CODE: M.school, MLSV_FROM_YMD: ymd(from), MLSV_TO_YMD: ymd(to), pIndex: page, pSize: size });
+        all = all.concat(rows);
+        if (rows.length < size) break;
+      }
+      let n = 0;
+      all.forEach(r => {
+        if (r.MMEAL_SC_NM && r.MMEAL_SC_NM !== '중식') return;
+        const y = String(r.MLSV_YMD);
+        M.days[`${y.slice(0, 4)}-${y.slice(4, 6)}-${y.slice(6, 8)}`] = cleanDish(r.DDISH_NM); n++;
+      });
+      M.fetched = Date.now();
+      save(); renderBoardLive();
+      if (loud) toast(n ? `급식 ${n}일 치를 가져왔어요.` : '이번 달 급식 정보가 아직 없어요.');
+      if ($('#todayMore') && !$('#todayMore').classList.contains('hidden')) renderTodayMore();
+    } catch (err) { if (loud) toast(err.message); }
+  }
+  $('#mealFetch').addEventListener('click', () => {
+    if (!state.today.meal.school) { toast('먼저 학교를 찾아 골라 주세요.'); return; }
+    fetchMeals(true);
+  });
+  $('#mealShow').addEventListener('change', e => { state.today.meal.show = e.target.checked; save(); renderBoardLive(); });
+  $('#mealKey').addEventListener('change', e => { state.today.meal.key = e.target.value.trim(); save(); });
+  // 붙여 넣기: "12/9 밥, 국" "9일 밥 국" "2026-12-09 ..." 같은 줄
+  $('#mealPasteApply').addEventListener('click', () => {
+    const text = $('#mealPaste').value;
+    const now = new Date();
+    let y = now.getFullYear(), mo = now.getMonth() + 1, n = 0, cur = null;
+    const M = state.today.meal;
+    text.split(/\r?\n/).forEach(raw => {
+      const line = raw.trim(); if (!line) return;
+      let m = line.match(/^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})\.?\s*(.*)$/) ||
+        line.match(/^()(\d{1,2})\s*[/.월-]\s*(\d{1,2})\s*일?\s*(?:\([^)]*\))?\s*(.*)$/) ||
+        line.match(/^()()(\d{1,2})\s*일\s*(?:\([^)]*\))?\s*(.*)$/);
+      if (m) {
+        const yy = m[1] ? +m[1] : y, mm = m[2] ? +m[2] : mo, dd = +m[3];
+        if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+          cur = `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+          M.days[cur] = cleanDish(m[4].replace(/[,·]/g, '<br>'));
+          if (M.days[cur]) n++;
+          return;
+        }
+      }
+      if (cur) { M.days[cur] = (M.days[cur] ? M.days[cur] + '\n' : '') + cleanDish(line); }
+    });
+    // 오래된 급식 정리
+    const old = dkey(new Date(Date.now() - 40 * 86400000));
+    Object.keys(M.days).forEach(k => { if (k < old) delete M.days[k]; });
+    save(); renderTodayMore(); renderBoardLive();
+    toast(n ? `급식 ${n}일 치를 넣었어요.` : '날짜를 찾지 못했어요. "12/9 밥, 국"처럼 줄마다 날짜를 적어 주세요.');
+  });
+  // 켤 때 이번 달 급식이 없으면 조용히 가져오기
+  setTimeout(() => {
+    const M = state.today.meal;
+    if (M.school && (!M.fetched || Date.now() - M.fetched > 3 * 86400000)) fetchMeals(false);
+  }, 4000);
+
+  // 주간학습안내 인쇄
+  $('#todayWeekPrint').addEventListener('click', () => {
+    const base = new Date(editDate.getFullYear(), editDate.getMonth(), editDate.getDate());
+    const mon = new Date(base); mon.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+    const days = [0, 1, 2, 3, 4].map(k => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + k));
+    const T2 = state.today;
+    const weekNo = Math.ceil((mon.getDate() + new Date(mon.getFullYear(), mon.getMonth(), 1).getDay() - 1) / 7) + (new Date(mon.getFullYear(), mon.getMonth(), 1).getDay() === 0 ? 1 : 0);
+    let html = `<h2>${mon.getMonth() + 1}월 ${weekNo}주 주간학습안내 <small>${mon.getMonth() + 1}. ${mon.getDate()}. ~ ${days[4].getMonth() + 1}. ${days[4].getDate()}.</small></h2>`;
+    html += `<table class="p-week"><thead><tr><th></th>${days.map(d => `<th>${d.getMonth() + 1}/${d.getDate()} (${WEEK[d.getDay()]})</th>`).join('')}</tr></thead><tbody>`;
+    T2.periods.forEach((p, i) => {
+      html += `<tr><th>${i + 1}교시</th>${days.map((d, k) => `<td>${esc((T2.timetable[k] || [])[i] || '')}</td>`).join('')}</tr>`;
+    });
+    const cellLines = t => lines(t).map(esc).join('<br>');
+    html += `<tr><th>준비물</th>${days.map(d => `<td class="p-tall">${cellLines(dayData(d).items)}</td>`).join('')}</tr>`;
+    html += `<tr><th>알림</th>${days.map(d => `<td class="p-tall">${cellLines(dayData(d).notices)}</td>`).join('')}</tr>`;
+    if (Object.keys(T2.meal.days || {}).length) html += `<tr><th>급식</th>${days.map(d => `<td class="p-tall">${esc(mealOn(d)).replace(/\n/g, '<br>')}</td>`).join('')}</tr>`;
+    html += '</tbody></table>';
+    const ev = upcomingEvents(mon).filter(e => e.days <= 13);
+    if (ev.length) html += `<p><b>다가오는 행사</b> · ${ev.map(e => `${esc(e.name)} (${e.date.slice(5).replace('-', '/')})`).join(', ')}</p>`;
+    printHTML(html);
+  });
+
 
   ['todayItems', 'todayNotices', 'todayQuote'].forEach(id => {
     const key = { todayItems: 'items', todayNotices: 'notices', todayQuote: 'quote' }[id];

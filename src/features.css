@@ -54,3 +54,23 @@
 .sub-card.done { background: #ebfbee; border-color: #69db7c; }
 .sub-card.absent .nm { color: var(--muted); }
 .sub-card .stamp { position: absolute; right: 6px; top: 6px; color: #e03131; border: 2px solid #e03131; border-radius: 50%; padding: 2px 4px; font-size: 11px; transform: rotate(-12deg); }
+
+/* ---------- 안내판: 장면, 생일·디데이·급식 띠, 설정 ---------- */
+.tb-extra { display: flex; flex-wrap: wrap; gap: 1cqw; }
+.tb-chip { background: rgba(255,255,255,.12); border-left: 4px solid #ffd43b; border-radius: 1cqw; padding: .8cqh 1.4cqw; font-size: max(14px, 1.8cqw); color: inherit; }
+.tb-chip.birthday { border-left-color: #ff8fab; }
+.tb-chip.dday { border-left-color: #74c0fc; }
+.tb-chip.meal { border-left-color: #8ce99a; flex: 1 1 100%; }
+.tb-chip b { color: #ffe066; }
+.tb-scene { display: none; flex: 1; min-height: 0; overflow: auto; grid-template-columns: 1fr 1fr; gap: 3cqw; align-content: start; }
+.scene-morning .tb-morning, .scene-home .tb-home { display: grid; }
+.scene-morning .tb-main, .scene-home .tb-main { display: none; }
+.tb-home-title { grid-column: 1 / -1; font-size: max(18px, 2.6cqw); font-weight: 800; }
+.tb-roles .rj { opacity: .7; }
+#todayMore textarea, #mealPaste { width: 100%; }
+#todayMore details { margin-top: 8px; }
+#todayMore .area-row input[type=text].al-text { width: 180px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.p-week { width: 100%; border-collapse: collapse; }
+.p-week th, .p-week td { border: 1px solid #999; padding: 6px; text-align: center; vertical-align: top; }
+.p-week td.p-tall { text-align: left; height: 60px; }

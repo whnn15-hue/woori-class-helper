@@ -220,6 +220,18 @@ ipcMain.handle('overlay:save', async (_e, dataUrl) => {
 });
 
 // ---------- 글자 파일 저장 (엑셀 CSV 등) ----------
+// 급식: 나이스 교육정보 개방 포털만 허용
+ipcMain.handle('neis:get', async (_e, url) => {
+  try {
+    if (typeof url !== 'string' || !url.startsWith('https://open.neis.go.kr/hub/')) return { ok: false };
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(url, { signal: ctl.signal });
+    clearTimeout(t);
+    return { ok: r.ok, text: await r.text() };
+  } catch (e) { return { ok: false }; }
+});
+
 ipcMain.handle('file:saveText', async (_e, name, text, label, ext) => {
   const result = await dialog.showSaveDialog(mainWindow, {
     title: '파일 저장',
