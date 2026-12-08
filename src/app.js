@@ -105,10 +105,11 @@
   let currentTab = 'seats';
   $$('.nav-btn').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab)));
   function showTab(tab) {
+    if (currentTab === 'seats' && tab !== 'seats' && activity) seatsHardReset();
     currentTab = tab;
     $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     $$('.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
-    if (tab === 'seats') renderSeats(false);
+    if (tab === 'seats' && !activity) renderSeats();
     if (tab === 'roster') renderRoster();
     if (tab === 'clean') renderClean();
     if (tab === 'pick') renderPickIdle();
@@ -119,300 +120,528 @@
   }
 
   // =====================================================
-  // 자리 바꾸기
+  // 자리 바꾸기 (3D 교실)
   // =====================================================
+  const AVATARS = ['🐻', '🐰', '🦊', '🐼', '🐯', '🐨', '🐸', '🐵', '🐧', '🐤', '🦁', '🐶', '🐱', '🐹', '🐮', '🐷', '🦄', '🐙', '🦉', '🐳', '🦒', '🐢', '🦔', '🐝'];
+  const avatarOf = id => AVATARS[(id * 7 + 3) % AVATARS.length];
+  const SEAT = { editing: false, clickMode: 'fix', swapSel: null };
+  const seatFloor = $('#seatFloor');
   const seatStage = $('#seatStage');
-  const cardEls = new Map();
-  let seatAnimating = false;
+  const SS = () => state.seats;
+  const cellCount = () => SS().rows * SS().cols;
+  const isDesk = i => !!(SS().desks && SS().desks[i]);
+  const rcOf = i => ({ r: Math.floor(i / SS().cols), c: i % SS().cols });
 
   (function fillSeatSelects() {
     const rs = $('#seatRows'), cs = $('#seatCols');
-    for (let i = 2; i <= 8; i++) rs.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
-    for (let i = 2; i <= 10; i++) cs.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
-    rs.addEventListener('change', () => resizeSeats(+rs.value, state.seats.cols));
-    cs.addEventListener('change', () => resizeSeats(state.seats.rows, +cs.value));
+    for (let i = 1; i <= 10; i++) rs.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
+    for (let i = 1; i <= 12; i++) cs.insertAdjacentHTML('beforeend', `<option value="${i}">${i}</option>`);
+    rs.addEventListener('change', () => resizeSeats(+rs.value, SS().cols));
+    cs.addEventListener('change', () => resizeSeats(SS().rows, +cs.value));
   })();
 
-  function seatCount() { return state.seats.rows * state.seats.cols; }
-
-  // 명단 변화에 맞춰 자리표 정리
+  // 명단과 책상에 맞춰 자리표 정리
   function normalizeSeats() {
-    const S = state.seats;
-    const n = seatCount();
+    const S = SS();
+    if (!Array.isArray(S.desks) && !(S.layout || []).some(v => v != null)) { applyPreset('pair', true); return; }
+    const n = cellCount();
+    if (!Array.isArray(S.desks) || S.desks.length !== n) S.desks = Array.from({ length: n }, () => true);
     const ids = new Set(state.students.map(s => s.id));
     let layout = (S.layout || []).slice(0, n);
     while (layout.length < n) layout.push(null);
     const seen = new Set();
-    layout = layout.map(id => {
-      if (id == null || !ids.has(id) || seen.has(id)) return null;
+    layout = layout.map((id, i) => {
+      if (id == null || !S.desks[i] || !ids.has(id) || seen.has(id)) return null;
       seen.add(id);
       return id;
     });
-    // 자리가 없는 학생은 빈자리(앞줄부터)에 넣기
-    const missing = state.students.filter(s => !seen.has(s.id));
-    for (const st of missing) {
-      const idx = layout.indexOf(null);
+    for (const st of state.students) {
+      if (seen.has(st.id)) continue;
+      const idx = layout.findIndex((v, i) => v == null && S.desks[i]);
       if (idx === -1) break;
-      layout[idx] = st.id;
+      layout[idx] = st.id; seen.add(st.id);
     }
     S.layout = layout;
     const fixed = {};
-    Object.keys(S.fixed || {}).forEach(k => { if (+k < n) fixed[k] = true; });
+    Object.keys(S.fixed || {}).forEach(k => { if (+k < n && S.desks[+k] && layout[+k] != null) fixed[k] = true; });
     S.fixed = fixed;
   }
 
+  // 학생 수에 맞춘 모양
+  function applyPreset(kind, silent) {
+    const S = SS();
+    const n = Math.max(1, state.students.length);
+    let rows, cols, desk;
+    if (kind === 'pair') {
+      const pairs = n > 12 ? 3 : 2;
+      cols = pairs * 3 - 1; rows = Math.ceil(n / (pairs * 2));
+      desk = (r, c) => c % 3 !== 2;
+    } else if (kind === 'single') {
+      const per = n >= 18 ? 6 : n >= 10 ? 5 : 4;
+      cols = per * 2 - 1; rows = Math.ceil(n / per);
+      desk = (r, c) => c % 2 === 0;
+    } else if (kind === 'group4') {
+      const groups = Math.ceil(n / 4);
+      const across = groups > 4 ? 3 : 2;
+      const islandRows = Math.ceil(groups / across);
+      cols = across * 3 - 1; rows = islandRows * 3 - 1;
+      desk = (r, c) => c % 3 !== 2 && r % 3 !== 2;
+    } else {
+      cols = Math.min(12, Math.max(n - 18, n > 14 ? 9 : n > 8 ? 7 : 5));
+      rows = Math.max(3, Math.ceil((n - (cols - 2)) / 2));
+      desk = (r, c) => c === 0 || c === cols - 1 || r === rows - 1;
+    }
+    rows = Math.min(10, Math.max(1, rows)); cols = Math.min(12, Math.max(1, cols));
+    S.rows = rows; S.cols = cols;
+    S.desks = Array.from({ length: rows * cols }, (_, i) => desk(Math.floor(i / cols), i % cols));
+    S.layout = []; S.fixed = {}; S.prev = null; S.pairHistory = [];
+    normalizeSeats();
+    save();
+    if (!silent) { renderSeats(); toast('학생 수에 맞춰 책상을 놓았어요.'); }
+  }
+
   function resizeSeats(rows, cols) {
-    const S = state.seats;
-    const old = S.layout.slice();
-    const oldCols = S.cols;
-    const newLayout = new Array(rows * cols).fill(null);
-    // 같은 줄·칸 위치는 그대로 유지
-    old.forEach((id, i) => {
+    const S = SS();
+    const oldCols = S.cols, old = S.layout.slice(), oldDesk = (S.desks || []).slice();
+    const n = rows * cols;
+    const layout = new Array(n).fill(null), desks = new Array(n).fill(true), fixed = {};
+    for (let i = 0; i < old.length; i++) {
       const r = Math.floor(i / oldCols), c = i % oldCols;
-      if (r < rows && c < cols) newLayout[r * cols + c] = id;
-    });
-    S.rows = rows; S.cols = cols; S.layout = newLayout; S.fixed = {};
-    normalizeSeats();
-    const unseated = state.students.length - S.layout.filter(x => x != null).length;
-    if (unseated > 0) toast(`자리가 ${unseated}개 모자라요. 줄이나 칸을 늘려 주세요.`);
-    save();
-    renderSeats(false);
-  }
-
-  // 화면에 보이는 위치 (교사 시점이면 뒤집기)
-  function displayRC(i) {
-    const S = state.seats;
-    let r = Math.floor(i / S.cols), c = i % S.cols;
-    if (S.teacherView) { r = S.rows - 1 - r; c = S.cols - 1 - c; }
-    return { r, c };
-  }
-
-  function buildSeatGrid() {
-    const S = state.seats;
-    seatStage.querySelectorAll('.seat-row').forEach(el => el.remove());
-    const cellEls = new Array(seatCount());
-    // 화면 위쪽 줄부터
-    for (let dr = 0; dr < S.rows; dr++) {
-      const row = document.createElement('div');
-      row.className = 'seat-row';
-      let group = null;
-      for (let dc = 0; dc < S.cols; dc++) {
-        if (dc % 2 === 0) {
-          group = document.createElement('div');
-          group.className = 'desk-pair';
-          row.appendChild(group);
-        }
-        // 화면 위치 → 실제 자리 번호
-        let r = dr, c = dc;
-        if (S.teacherView) { r = S.rows - 1 - dr; c = S.cols - 1 - dc; }
-        const idx = r * S.cols + c;
-        const cell = document.createElement('div');
-        cell.className = 'seat-cell';
-        cell.dataset.idx = idx;
-        if (S.fixed[idx]) cell.classList.add('fixed');
-        cell.addEventListener('click', () => toggleFix(idx));
-        group.appendChild(cell);
-        cellEls[idx] = cell;
-      }
-      seatStage.appendChild(row);
+      if (r >= rows || c >= cols) continue;
+      const dest = r * cols + c;
+      layout[dest] = old[i];
+      desks[dest] = oldDesk[i] !== false;
+      if (S.fixed[i]) fixed[dest] = true;
     }
-    return cellEls;
+    S.rows = rows; S.cols = cols; S.layout = layout; S.desks = desks; S.fixed = fixed; S.prev = null;
+    normalizeSeats(); save(); renderSeats();
   }
 
-  function placeCards(cellEls, layout, opts = {}) {
-    const stageRect = seatStage.getBoundingClientRect();
-    const alive = new Set();
-    layout.forEach((id, idx) => {
-      if (id == null) return;
-      alive.add(id);
-      let card = cardEls.get(id);
-      if (!card) {
-        card = document.createElement('div');
-        card.className = 'seat-card';
-        card.addEventListener('click', () => {
-          const i = state.seats.layout.indexOf(id);
-          if (i >= 0) toggleFix(i);
-        });
-        seatStage.appendChild(card);
-        cardEls.set(id, card);
-      }
-      const st = byId(id);
-      card.innerHTML = `<span class="seat-name">${esc(st ? st.name : '')}</span>${state.seats.fixed[idx] ? '<span class="pin">📌</span>' : ''}`;
-      card.classList.toggle('fixed', !!state.seats.fixed[idx]);
-      card.classList.toggle('absent', !!(st && st.absent));
-      const cell = cellEls[idx];
-      const rect = cell.getBoundingClientRect();
-      card.style.width = rect.width + 'px';
-      card.style.height = rect.height + 'px';
-      const x = rect.left - stageRect.left + seatStage.scrollLeft;
-      const y = rect.top - stageRect.top + seatStage.scrollTop;
-      if (opts.delayFn) card.style.transitionDelay = opts.delayFn(idx) + 'ms';
-      else card.style.transitionDelay = '0ms';
-      card.style.transform = `translate(${x}px, ${y}px)`;
-    });
-    // 사라진 학생 카드 지우기
-    for (const [id, el] of cardEls) {
-      if (!alive.has(id)) { el.remove(); cardEls.delete(id); }
-    }
-  }
+  function deskCount() { return SS().desks.filter(Boolean).length; }
 
-  function renderSeats(animate) {
-    normalizeSeats();
-    const S = state.seats;
-    $('#seatRows').value = S.rows;
-    $('#seatCols').value = S.cols;
-    $('#seatView').textContent = S.teacherView ? '학생 시점으로 보기' : '교사 시점으로 보기';
-    const label = $('#seatBoardLabel');
-    label.textContent = S.teacherView ? '교 탁 (선생님 자리에서 본 모습)' : '칠 판';
-    label.classList.toggle('bottom', S.teacherView);
-    const cellEls = buildSeatGrid();
-    if (S.teacherView) seatStage.after(label); else seatStage.before(label);
-    seatStage.classList.toggle('no-anim', !animate);
-    placeCards(cellEls, S.layout);
-    if (!animate) {
-      void seatStage.offsetWidth;
-      seatStage.classList.remove('no-anim');
+  // 앞뒤옆으로 붙어 앉은 학생 쌍
+  function neighborsOf(layout) {
+    const S = SS(), out = [];
+    const key = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+    for (let r = 0; r < S.rows; r++) for (let c = 0; c < S.cols; c++) {
+      const i = r * S.cols + c, a = layout[i];
+      if (a == null) continue;
+      if (c + 1 < S.cols && layout[i + 1] != null) out.push(key(a, layout[i + 1]));
+      if (r + 1 < S.rows && layout[i + S.cols] != null) out.push(key(a, layout[i + S.cols]));
     }
-    const seated = S.layout.filter(x => x != null).length;
-    const fixedN = Object.keys(S.fixed).length;
-    $('#seatInfo').textContent = `자리 ${seatCount()}개 · 학생 ${state.students.length}명` +
-      (fixedN ? ` · 고정 ${fixedN}자리` : '') +
-      (seated < state.students.length ? ` · ⚠️ 자리 없는 학생 ${state.students.length - seated}명` : '');
-  }
-
-  function toggleFix(idx) {
-    if (seatAnimating) return;
-    const S = state.seats;
-    if (S.fixed[idx]) delete S.fixed[idx];
-    else {
-      if (S.layout[idx] == null) { toast('빈자리는 고정할 수 없어요.'); return; }
-      S.fixed[idx] = true;
-    }
-    save();
-    renderSeats(false);
-  }
-
-  function pairsOf(layout) {
-    const S = state.seats;
-    const pairs = [];
-    for (let r = 0; r < S.rows; r++) {
-      for (let c = 0; c + 1 < S.cols; c += 2) {
-        const a = layout[r * S.cols + c], b = layout[r * S.cols + c + 1];
-        if (a != null && b != null) pairs.push(a < b ? `${a}-${b}` : `${b}-${a}`);
-      }
-    }
-    return pairs;
+    return out;
   }
 
   function makeNewLayout() {
-    const S = state.seats;
-    const n = seatCount();
+    const S = SS();
+    const n = cellCount();
     const fixedIdx = Object.keys(S.fixed).map(Number).filter(i => S.layout[i] != null);
     const fixedIds = new Set(fixedIdx.map(i => S.layout[i]));
     const movers = state.students.map(s => s.id).filter(id => !fixedIds.has(id));
-    // 고정되지 않은 자리, 앞줄부터
     const freeSeats = [];
-    for (let i = 0; i < n; i++) if (!S.fixed[i] || S.layout[i] == null) freeSeats.push(i);
+    for (let i = 0; i < n; i++) if (S.desks[i] && !S.fixed[i]) freeSeats.push(i);
     if (movers.length > freeSeats.length) return null;
-    // 남는 자리는 뒤쪽에 두되, 줄 안에서는 무작위로
-    const ordered = freeSeats
-      .map(i => ({ i, r: Math.floor(i / S.cols), k: Math.random() }))
-      .sort((a, b) => a.r - b.r || a.k - b.k)
-      .slice(0, movers.length)
-      .map(o => o.i);
-
-    const recent = new Set((S.pairHistory || []).flat());
+    // 남는 책상은 뒤쪽에
+    const ordered = freeSeats.map(i => ({ i, r: Math.floor(i / S.cols), k: Math.random() }))
+      .sort((a, b) => a.r - b.r || a.k - b.k).slice(0, movers.length).map(o => o.i);
+    const currentPairs = neighborsOf(S.layout);
+    const history = S.pairHistory || [];
+    const sameAsCurrent = history[0]?.join(',') === currentPairs.join(',');
+    const lastPairs = history[sameAsCurrent ? 1 : 0] || [];
+    const recent = new Set([...currentPairs, ...lastPairs]);
     const before = S.layout.slice();
     let best = null, bestScore = Infinity;
-    for (let t = 0; t < 400; t++) {
+    for (let t = 0; t < 500; t++) {
       const perm = shuffle(movers);
       const layout = new Array(n).fill(null);
       fixedIdx.forEach(i => { layout[i] = S.layout[i]; });
       ordered.forEach((seat, k) => { layout[seat] = perm[k]; });
       let score = 0;
-      for (const p of pairsOf(layout)) if (recent.has(p)) score += 10;
-      // 같은 자리에 그대로 앉는 것도 피하기
+      for (const p of neighborsOf(layout)) if (recent.has(p)) score += n + 1;
       layout.forEach((id, i) => { if (id != null && before[i] === id && !S.fixed[i]) score += 1; });
       if (score < bestScore) { best = layout; bestScore = score; }
       if (score === 0) break;
     }
-    return { layout: best, repeats: Math.floor(bestScore / 10) };
+    return { layout: best, repeats: Math.floor(bestScore / (n + 1)) };
   }
 
-  function shuffleSeats() {
-    if (seatAnimating) return;
-    if (!state.students.length) { toast('학생 명단을 먼저 넣어 주세요.'); return; }
-    const S = state.seats;
-    const result = makeNewLayout();
-    if (!result) { toast('자리가 모자라요. 줄이나 칸을 늘려 주세요.'); return; }
-    seatAnimating = true;
-    $('#seatShuffle').disabled = true;
+  // 바닥 좌표와 화면 좌표를 분리합니다. 창 크기가 바뀌어도 걷던 경로는 그대로입니다.
+  const ROW_DEPTH = 76, WALL = 70;
+  const room = $('#seatRoom');
+  const pawnEls = new Map();
+  let scene;
+  let activity = null;
 
-    const cellEls = Array.from(seatStage.querySelectorAll('.seat-cell'))
-      .reduce((arr, el) => { arr[+el.dataset.idx] = el; return arr; }, []);
-    const stageRect = seatStage.getBoundingClientRect();
-    const cx = stageRect.width / 2, cy = stageRect.height / 2;
-
-    // 1단계: 움직일 학생들이 가운데로 모여 섞이기
-    S.layout.forEach((id, idx) => {
-      if (id == null || S.fixed[idx]) return;
-      const card = cardEls.get(id);
-      if (!card) return;
-      const w = parseFloat(card.style.width) || 100, h = parseFloat(card.style.height) || 50;
-      const jx = (Math.random() - 0.5) * stageRect.width * 0.35;
-      const jy = (Math.random() - 0.5) * stageRect.height * 0.3;
-      card.style.transitionDelay = Math.floor(Math.random() * 180) + 'ms';
-      card.style.transform = `translate(${cx - w / 2 + jx}px, ${cy - h / 2 + jy}px) rotate(${(Math.random() - 0.5) * 30}deg)`;
-      card.classList.add('mixing');
+  function measureRoom() {
+    const S = SS();
+    const columnWidths = Array.from({ length: S.cols }, (_, c) => {
+      const hasDesk = S.desks.some((desk, i) => desk && i % S.cols === c);
+      return (hasDesk || SEAT.editing) ? 110 : 48;
     });
-
-    setTimeout(() => {
-      // 2단계: 새 자리로 차례차례 이동
-      S.prev = S.layout.slice();
-      S.layout = result.layout;
-      S.pairHistory = [pairsOf(result.layout), ...(S.pairHistory || [])].slice(0, 2);
-      save();
-      const order = shuffle(result.layout.map((_, i) => i));
-      const rank = {};
-      order.forEach((idx, k) => { rank[idx] = k; });
-      cardEls.forEach(el => el.classList.remove('mixing'));
-      placeCards(cellEls, S.layout, { delayFn: idx => (S.fixed[idx] ? 0 : rank[idx] * 70) });
-      const total = state.students.length * 70 + 900;
-      setTimeout(() => {
-        seatAnimating = false;
-        $('#seatShuffle').disabled = false;
-        renderSeats(false);
-        toast(result.repeats ? `지난 짝과 다시 짝이 된 자리가 ${result.repeats}곳 있어요.` : '새 자리가 정해졌어요! 🎉');
-      }, total);
-    }, 1100);
+    const gridWidth = columnWidths.reduce((total, width) => total + width, 0);
+    const queue = activity?.line || [];
+    const queueColumns = Math.min(10, Math.ceil(Math.sqrt(queue.length * 3)));
+    const width = Math.max(490, gridWidth + 110, queueColumns * 112 + 70);
+    let x = (width - gridWidth) / 2;
+    const centers = columnWidths.map(w => { x += w; return x - w / 2; });
+    const perLine = Math.max(1, Math.floor((width - 70) / 112));
+    const queueDepth = queue.length ? 20 + Math.ceil(queue.length / perLine) * 43 : 0;
+    const front = queueDepth + 26;
+    const depth = front + S.rows * ROW_DEPTH + 22;
+    const floorTop = S.teacherView ? 40 : WALL;
+    return { width, centers, front, perLine, depth, floorTop, height: depth + WALL + 8 + (S.teacherView ? 40 : 0) };
   }
 
-  $('#seatShuffle').addEventListener('click', shuffleSeats);
-  $('#seatUnfix').addEventListener('click', () => { state.seats.fixed = {}; save(); renderSeats(false); });
+  // 정면 벽에 가까울수록 좌우 폭이 좁아지는 사다리꼴 투영.
+  function project(x, y) {
+    const { width, depth } = scene;
+    if (SS().teacherView) { x = width - x; y = depth - y; }
+    return {
+      x: width / 2 + (x - width / 2) * (.90 + .10 * y / depth),
+      y: scene.floorTop + y
+    };
+  }
+
+  function deskCenter(i) {
+    const { r, c } = rcOf(i);
+    return { x: scene.centers[c], y: scene.front + (r + .5) * ROW_DEPTH };
+  }
+
+  function queuePoint(slot) {
+    const row = Math.floor(slot / scene.perLine);
+    const count = Math.min(scene.perLine, activity.line.length - row * scene.perLine);
+    return {
+      x: scene.width / 2 + (slot % scene.perLine - (count - 1) / 2) * 112,
+      y: 37 + row * 43
+    };
+  }
+
+  function fitRoom() {
+    if (!scene || !seatStage.clientHeight || !seatStage.clientWidth) return;
+    const scale = Math.min((seatStage.clientWidth - 18) / scene.width,
+      (seatStage.clientHeight - 18) / scene.height);
+    room.style.transform = 'translate(-50%, -50%) scale(' + scale + ')';
+  }
+  new ResizeObserver(fitRoom).observe(seatStage);
+
+  function position(el, point) {
+    const p = project(point.x, point.y);
+    el.style.left = p.x + 'px';
+    el.style.top = p.y + 'px';
+  }
+
+  function renderSeats() {
+    normalizeSeats();
+    const S = SS();
+    scene = measureRoom();
+    room.style.width = scene.width + 'px';
+    room.style.height = scene.height + 'px';
+    room.style.setProperty('--wall-y', (S.teacherView ? scene.depth + scene.floorTop : 0) + 'px');
+    room.style.setProperty('--floor-y', scene.floorTop + 'px');
+    room.style.setProperty('--depth', scene.depth + 'px');
+    seatStage.classList.toggle('teacher', !!S.teacherView);
+    seatStage.classList.toggle('editing', SEAT.editing);
+    $('#seatRows').value = S.rows;
+    $('#seatCols').value = S.cols;
+    $('#seatView').textContent = S.teacherView ? '학생 시점으로 보기' : '교사 시점으로 보기';
+    const desks = document.createDocumentFragment();
+    if (activity?.line) {
+      const line = document.createElement('div');
+      line.className = 'wait-zone';
+      line.innerHTML = '<span>줄 서는 곳</span>';
+      line.style.height = (scene.front - 10) + 'px';
+      line.style.top = (scene.floorTop + (S.teacherView ? scene.depth - scene.front + 5 : 5)) + 'px';
+      desks.appendChild(line);
+    }
+    const focusedDesk = seatFloor.contains(document.activeElement) ? document.activeElement.dataset.idx : null;
+    for (let i = 0; i < cellCount(); i++) {
+      if (!S.desks[i] && !SEAT.editing) continue;
+      const desk = document.createElement('button');
+      desk.type = 'button';
+      desk.className = S.desks[i] ? 'desk3d' : 'tile-empty';
+      desk.dataset.idx = i;
+      const name = S.layout[i] != null ? nameOf(S.layout[i]) : '';
+      const { r, c } = rcOf(i);
+      desk.title = name;
+      desk.setAttribute('aria-label', (r + 1) + '줄 ' + (c + 1) + '칸 · ' + (name || (S.desks[i] ? '빈 책상' : '통로')));
+      desk.classList.toggle('fixed', !!S.fixed[i]);
+      desk.classList.toggle('sel', SEAT.swapSel === i);
+      desk.disabled = !!activity;
+      if (S.desks[i]) desk.innerHTML = '<i class="chair"></i><i class="desktop"></i>' + (S.fixed[i] ? '<b class="pin">📌</b>' : '');
+      position(desk, deskCenter(i));
+      desks.appendChild(desk);
+    }
+    seatFloor.replaceChildren(desks);
+    if (focusedDesk != null) seatFloor.querySelector('[data-idx="' + focusedDesk + '"]')?.focus({ preventScroll: true });
+    const queued = new Set(activity?.queue || []);
+    const alive = new Set();
+    S.layout.forEach((id, idx) => {
+      if (id == null) return;
+      alive.add(id);
+      let pawn = pawnEls.get(id);
+      if (!pawn) {
+        pawn = document.createElement('div');
+        pawn.dataset.id = id;
+        pawn.innerHTML = '<span class="pawn-face"></span><span class="pawn-name"></span>';
+        room.appendChild(pawn);
+        pawnEls.set(id, pawn);
+      }
+      const student = byId(id);
+      pawn.className = 'pawn';
+      pawn.classList.toggle('waiting', queued.has(id));
+      pawn.classList.toggle('absent', student.absent);
+      pawn.classList.toggle('fixed', !!S.fixed[idx]);
+      pawn.classList.toggle('sel', SEAT.swapSel === idx);
+      pawn.firstElementChild.textContent = avatarOf(id);
+      pawn.lastElementChild.textContent = student.name;
+      position(pawn, queued.has(id) ? queuePoint(activity.line.indexOf(id)) : deskCenter(idx));
+    });
+    for (const [id, el] of pawnEls) if (!alive.has(id)) { el.remove(); pawnEls.delete(id); }
+    const fixed = Object.keys(S.fixed).length, count = deskCount(), shortage = state.students.length - count;
+    $('#seatInfo').textContent = '책상 ' + count + '개 · 학생 ' + state.students.length + '명' +
+      (fixed ? ' · 고정 ' + fixed + '자리' : '') + (shortage > 0 ? ' · 책상 ' + shortage + '개를 더 놓아 주세요.' : '');
+    $('#seatEditInfo').textContent = '책상 ' + count + '개 / 학생 ' + state.students.length + '명 · 칸을 누르면 책상을 놓거나 빼요.';
+    fitRoom();
+  }
+
+  // 노드는 각 책상 뒤의 가로 통로에 있습니다. 세로로는 빈 칸과 양옆 통로를 이용합니다.
+  // 책상을 모두 채운 배치에서도 양옆 통로를 돌아 모든 의자에 도착할 수 있습니다.
+  function aislePath(from, to) {
+    const { rows, cols, desks } = SS();
+    const key = (r, c) => (r + 1) * (cols + 2) + c + 1;
+    const target = key(to.r, to.c);
+    const queue = [from], previous = new Map([[key(from.r, from.c), null]]);
+    for (let head = 0; head < queue.length; head++) {
+      const { r, c } = queue[head], here = key(r, c);
+      if (here === target) break;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < -1 || nr >= rows || nc < -1 || nc > cols) continue;
+        if (dr && c >= 0 && c < cols && desks[Math.max(nr, r) * cols + c]) continue;
+        const next = key(nr, nc);
+        if (previous.has(next)) continue;
+        previous.set(next, here);
+        queue.push({ r: nr, c: nc });
+      }
+    }
+    const path = [];
+    for (let k = target; k != null; k = previous.get(k)) {
+      const c = k % (cols + 2) - 1, row = Math.floor(k / (cols + 2));
+      const x = c < 0 ? 48 : c === cols ? scene.width - 48 : scene.centers[c];
+      path.unshift({ x, y: scene.front + row * ROW_DEPTH });
+    }
+    return path;
+  }
+
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  async function walkTo(run, id, fromIdx, toIdx, delay = 0) {
+    const el = pawnEls.get(id);
+    if (fromIdx === toIdx) return;
+    const waiting = fromIdx == null;
+    const start = waiting ? queuePoint(run.line.indexOf(id)) : deskCenter(fromIdx);
+    const end = deskCenter(toIdx);
+    let startCell;
+    if (waiting) {
+      const nearest = scene.centers.reduce((best, x, i) =>
+        Math.abs(x - start.x) < Math.abs(scene.centers[best] - start.x) ? i : best, 0);
+      startCell = { r: -1, c: nearest };
+    } else startCell = rcOf(fromIdx);
+    const path = [start, ...aislePath(startCell, rcOf(toIdx)), end];
+    const points = path.map(p => project(p.x, p.y));
+    let distance = 0;
+    const frames = points.map((p, i) => {
+      if (i) distance += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
+      return { left: p.x + 'px', top: p.y + 'px', offset: distance };
+    });
+    frames.forEach(f => { f.offset /= distance; });
+    el.classList.remove('waiting', 'sit');
+    el.classList.add('walking');
+    const animation = el.animate(frames, {
+      duration: reducedMotion() ? 1 : Math.max(420, Math.min(3300, distance * (run.bulk ? 1.6 : 2.9))),
+      delay: reducedMotion() ? 0 : delay, fill: 'both', easing: 'linear'
+    });
+    try {
+      await animation.finished;
+    } catch (error) {
+      if (error.name !== 'AbortError') throw error;
+      return;
+    }
+    if (activity !== run) return;
+    position(el, end);
+    animation.cancel();
+    el.classList.remove('walking');
+    el.classList.add('sit');
+    if (!run.bulk) beep(784, .10, .12);
+  }
+
+  function syncSeatControls() {
+    const run = activity, session = !!run?.line;
+    for (const id of ['seatShuffle','seatAllAtOnce','seatEditBtn','seatView','seatUndo','seatUnfix']) {
+      $('#' + id).disabled = !!run;
+    }
+    $$('#seatClickMode button').forEach(b => { b.disabled = !!run; });
+    $('#seatSession').classList.toggle('hidden', !session);
+    seatStage.classList.toggle('running', !!run);
+    if (session) {
+      $('#seatRemain').textContent = run.queue.length ? '줄 선 학생 ' + run.queue.length + '명' : '자리에 앉는 중…';
+      $('#seatNext').disabled = $('#seatRest').disabled = run.busy || !run.queue.length;
+    }
+  }
+
+  function finishRun(run) {
+    if (run !== activity) return;
+    activity = null;
+    syncSeatControls();
+    renderSeats();
+    if (run.repeats != null) {
+      beep(784, .12, .12); beep(1046, .16, .12, .13);
+      toast(run.repeats ? '모두 앉았어요! 지난 짝과 다시 붙은 곳이 ' + run.repeats + '곳 있어요.' : '모두 새 자리에 앉았어요! 🎉');
+    }
+  }
+
+  function beginShuffle(oneByOne) {
+    if (activity) return;
+    if (SEAT.editing) setEditing(false);
+    if (!state.students.length) { toast('학생 명단을 먼저 넣어 주세요.'); return; }
+    const S = SS(), result = makeNewLayout();
+    if (!result) { toast('책상이 모자라요. 자리 배치에서 책상을 늘려 주세요.'); return; }
+    const movers = shuffle(result.layout.filter((id, i) => id != null && !S.fixed[i]));
+    if (!movers.length) { toast('모든 자리가 고정되어 있어요.'); return; }
+    const before = S.layout.slice();
+    S.prev = before;
+    S.layout = result.layout;
+    S.pairHistory = [neighborsOf(result.layout), neighborsOf(before)];
+    SEAT.swapSel = null;
+    save();
+    const run = activity = { repeats: result.repeats, bulk: !oneByOne, busy: false };
+    if (oneByOne) {
+      run.line = movers.slice();
+      run.queue = shuffle(movers);
+    }
+    syncSeatControls();
+    renderSeats();
+    if (!oneByOne) {
+      Promise.all(movers.map((id, i) => walkTo(run, id, before.indexOf(id), S.layout.indexOf(id), (i % 7) * 45)))
+        .then(() => finishRun(run));
+    }
+  }
+
+  async function seatNext(all) {
+    const run = activity;
+    if (!run?.queue?.length || run.busy) return;
+    run.busy = true;
+    run.bulk = all;
+    const ids = run.queue.splice(0, all ? run.queue.length : 1);
+    syncSeatControls();
+    if (!all) $('#seatRemain').textContent = nameOf(ids[0]) + ' · 자리로 가는 중';
+    await Promise.all(ids.map((id, k) => walkTo(run, id, null, SS().layout.indexOf(id), k * 65)));
+    if (activity !== run) return;
+    run.busy = false;
+    if (run.queue.length) syncSeatControls();
+    else finishRun(run);
+  }
+
+  $('#seatShuffle').addEventListener('click', () => beginShuffle(true));
+  $('#seatAllAtOnce').addEventListener('click', () => beginShuffle(false));
+  $('#seatNext').addEventListener('click', () => seatNext(false));
+  $('#seatRest').addEventListener('click', () => seatNext(true));
+  seatStage.addEventListener('click', () => seatNext(false));
+  document.addEventListener('keydown', e => {
+    if (currentTab !== 'seats' || !activity?.line || e.repeat) return;
+    if (e.target.closest('button:enabled') && (e.key === 'Enter' || e.code === 'Space')) return;
+    if (e.code === 'Space' || e.key === 'ArrowRight' || e.key === 'Enter') {
+      e.preventDefault();
+      seatNext(false);
+    }
+  });
+
+  // ---------- 누르기: 고정 / 맞바꾸기 / 배치 편집 ----------
+  seatFloor.addEventListener('click', e => {
+    if (activity) return;
+    const S = SS();
+    const deskEl = e.target.closest('.desk3d, .tile-empty');
+    if (!deskEl) return;
+    const idx = +deskEl.dataset.idx;
+    if (SEAT.editing) {
+      S.desks[idx] = !S.desks[idx];
+      S.prev = null;
+      if (!S.desks[idx]) delete S.fixed[idx];
+      normalizeSeats(); save(); renderSeats();
+      return;
+    }
+    if (SEAT.clickMode === 'fix') {
+      if (S.layout[idx] == null) { toast('빈 책상은 고정할 수 없어요.'); return; }
+      if (S.fixed[idx]) delete S.fixed[idx]; else S.fixed[idx] = true;
+      save(); renderSeats();
+      return;
+    }
+    // 맞바꾸기
+    if (SEAT.swapSel == null) {
+      if (S.layout[idx] == null) { toast('먼저 학생을 눌러 주세요.'); return; }
+      SEAT.swapSel = idx; renderSeats(); return;
+    }
+    const a = SEAT.swapSel, b = idx;
+    SEAT.swapSel = null;
+    if (a === b) { renderSeats(); return; }
+    const ida = S.layout[a], idb = S.layout[b];
+    S.prev = S.layout.slice();
+    S.layout[a] = idb; S.layout[b] = ida;
+    delete S.fixed[a]; delete S.fixed[b];
+    save();
+    renderSeats();
+    const run = activity = { bulk: true };
+    syncSeatControls();
+    const jobs = [];
+    if (ida != null) jobs.push(walkTo(run, ida, a, b));
+    if (idb != null) jobs.push(walkTo(run, idb, b, a));
+    Promise.all(jobs).then(() => finishRun(run));
+  });
+  $('#seatClickMode').addEventListener('click', e => {
+    const b = e.target.closest('[data-cm]'); if (!b) return;
+    SEAT.clickMode = b.dataset.cm; SEAT.swapSel = null;
+    $$('#seatClickMode button').forEach(x => x.classList.toggle('on', x === b));
+    renderSeats();
+  });
+
+  function setEditing(on) {
+    SEAT.editing = on; SEAT.swapSel = null;
+    $('#seatEditBar').classList.toggle('hidden', !on);
+    $('#seatEditBtn').classList.toggle('on', on);
+    renderSeats();
+  }
+  $('#seatEditBtn').addEventListener('click', () => { if (!activity) setEditing(!SEAT.editing); });
+  $('#seatEditDone').addEventListener('click', () => setEditing(false));
+  $$('[data-preset]').forEach(b => b.addEventListener('click', () => {
+    if (state.seats.layout.some(v => v != null) && !confirm('책상을 새로 놓으면 지금 자리와 고정이 지워져요. 바꿀까요?')) return;
+    applyPreset(b.dataset.preset);
+  }));
+  $('#seatFillAll').addEventListener('click', () => { SS().desks.fill(true); SS().prev = null; normalizeSeats(); save(); renderSeats(); });
+  $('#seatClearAll').addEventListener('click', () => { SS().desks.fill(false); SS().fixed = {}; SS().prev = null; normalizeSeats(); save(); renderSeats(); });
+
+  $('#seatUnfix').addEventListener('click', () => { SS().fixed = {}; save(); renderSeats(); });
   $('#seatUndo').addEventListener('click', () => {
-    const S = state.seats;
+    const S = SS();
+    if (activity) return;
     if (!S.prev) { toast('되돌릴 이전 자리가 없어요.'); return; }
-    if (S.prev.length !== seatCount()) { toast('줄·칸 수가 바뀌어서 되돌릴 수 없어요.'); return; }
-    const cur = S.layout;
-    S.layout = S.prev; S.prev = cur;
-    save(); renderSeats(true);
+    if (S.prev.length !== cellCount()) { toast('책상 배치가 바뀌어서 되돌릴 수 없어요.'); return; }
+    const cur = S.layout; S.layout = S.prev; S.prev = cur;
+    save(); renderSeats();
   });
   $('#seatView').addEventListener('click', () => {
-    state.seats.teacherView = !state.seats.teacherView;
-    save();
-    cardEls.forEach(el => el.remove()); cardEls.clear();
-    renderSeats(false);
+    if (activity) return;
+    SS().teacherView = !SS().teacherView; save(); renderSeats();
   });
   $('#seatPrint').addEventListener('click', () => {
-    const S = state.seats;
+    const S = SS();
     let rowsHtml = '';
     for (let dr = 0; dr < S.rows; dr++) {
       let cells = '';
       for (let dc = 0; dc < S.cols; dc++) {
         let r = dr, c = dc;
         if (S.teacherView) { r = S.rows - 1 - dr; c = S.cols - 1 - dc; }
-        const id = S.layout[r * S.cols + c];
-        cells += `<td class="${dc % 2 === 1 && dc < S.cols - 1 ? 'gap-right' : ''}">${esc(id != null ? nameOf(id) : '')}</td>`;
+        const i = r * S.cols + c;
+        cells += S.desks[i] ? `<td>${esc(S.layout[i] != null ? nameOf(S.layout[i]) : '')}</td>` : '<td class="aisle"></td>';
       }
       rowsHtml += `<tr>${cells}</tr>`;
     }
@@ -421,7 +650,24 @@
     const d = new Date();
     printHTML(`<h2>우리반 자리표 <small>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.</small></h2>${top}<table class="p-seats">${rowsHtml}</table>${bottom}`);
   });
-  window.addEventListener('resize', () => { if (currentTab === 'seats' && !seatAnimating) renderSeats(false); });
+  function seatsHardReset() {
+    activity = null;
+    for (const el of pawnEls.values()) {
+      el.getAnimations().forEach(a => a.cancel());
+      el.remove();
+    }
+    pawnEls.clear();
+    SEAT.swapSel = null;
+    syncSeatControls();
+  }
+
+  $('#seatFull').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else $('#tab-seats').requestFullscreen().catch(() => toast('크게 보기를 열 수 없어요.'));
+  });
+  document.addEventListener('fullscreenchange', () => {
+    $('#seatFull').textContent = document.fullscreenElement === $('#tab-seats') ? '⛶ 크게 보기 끝내기' : '⛶ 크게 보기';
+  });
 
   // =====================================================
   // 랜덤 뽑기
@@ -901,7 +1147,7 @@
       if (!confirm(`백업의 학생 ${s.students.length}명과 자리·청소 기록으로 바꿀까요?\n지금 자료는 사라져요.`)) return;
       localStorage.setItem(STORE_KEY, JSON.stringify(s));
       state = load();
-      cardEls.forEach(el => el.remove()); cardEls.clear();
+      seatsHardReset();
       T.total = state.timer.total; T.remaining = T.total; timerRender();
       showTab(currentTab);
       updateBrand();
@@ -1458,6 +1704,6 @@
 
   // ---------------- 시작 ----------------
   updateBrand();
-  renderSeats(false);
+  renderSeats();
   renderPickIdle();
 })();
