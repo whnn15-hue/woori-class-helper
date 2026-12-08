@@ -684,3 +684,4 @@ body:not(.is-app) .app-only, body.is-app .web-only { display: none; }
 .pr-stage.goal-only .pr-goal-text { font-size: 6vh; text-align: center; }
 .pr-stage.goal-only .pr-goal-track { height: 12vh; }
 .pr-stage.coop-big .pr-log { display: none; }
+.pr-stage.goal-only #prGoalNum, .pr-stage.goal-only #prGoalReward2 { font-size: 1em; }
