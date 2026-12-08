@@ -18,6 +18,7 @@
     </div>
     <button class="nav-btn" data-tab="today"><span class="ico">📢</span>오늘의 안내판</button>
     <button class="nav-btn" data-tab="signal"><span class="ico">🚦</span>수업 신호</button>
+    <button class="nav-btn" data-tab="praise"><span class="ico">⭐</span>칭찬 점수판</button>
     <button class="nav-btn active" data-tab="seats"><span class="ico">🪑</span>자리 바꾸기</button>
     <button class="nav-btn" data-tab="pick"><span class="ico">🎲</span>랜덤 뽑기</button>
     <button class="nav-btn" data-tab="timer"><span class="ico">⏰</span>타이머</button>
@@ -148,6 +149,75 @@
           </div>
         </div>
         <button class="tb-exit sg-exit" id="sgExit" title="크게 보기 끝내기 (Esc)">✕</button>
+      </div>
+    </section>
+
+    <!-- 칭찬 점수판 -->
+    <section class="tab" id="tab-praise">
+      <header class="tab-head">
+        <div>
+          <h1>칭찬 점수판</h1>
+          <p class="hint">카드를 누르면 +1점, 카드 구석의 −를 누르면 −1점이에요. 모은 점수는 모두 우리 반 목표에 더해져요.</p>
+        </div>
+        <div class="head-actions">
+          <div class="seg" id="prMode">
+            <button data-mode="student" class="on">학생별</button>
+            <button data-mode="group">모둠별</button>
+          </div>
+          <select class="sel" id="prSort" title="보기 순서">
+            <option value="no">번호순</option>
+            <option value="score">점수순</option>
+          </select>
+          <button class="btn ghost" id="prSetupBtn">⚙️ 설정</button>
+          <button class="btn primary big" id="prFull">⛶ 크게 보기</button>
+        </div>
+      </header>
+
+      <div class="pr-setup hidden" id="prSetup">
+        <div class="setup-cols">
+          <div class="pr-setup-col">
+            <h3>🏆 우리 반 목표</h3>
+            <label class="field">목표 점수 <input type="number" id="prGoalTarget" min="5" max="9999" step="5"></label>
+            <label class="field">달성하면 <input type="text" id="prGoalReward" maxlength="30" placeholder="예: 영화 보기"></label>
+            <button class="btn ghost" id="prGoalReset">목표 점수 처음부터 다시</button>
+          </div>
+          <div class="pr-setup-col">
+            <h3>💬 칭찬 이유</h3>
+            <div class="hint">쉼표로 나눠 적어요.</div>
+            <input type="text" class="wide-in" id="prReasonsIn" maxlength="100">
+          </div>
+          <div class="pr-setup-col">
+            <h3>👥 모둠</h3>
+            <label class="field">모둠 수 <select id="prGroupCount"></select></label>
+            <button class="btn ghost" id="prGroupRandom">🎲 무작위로 모둠 나누기</button>
+            <div class="hint">아래에서 학생마다 모둠을 고를 수 있어요.</div>
+          </div>
+          <div class="pr-setup-col">
+            <h3>🧹 초기화</h3>
+            <button class="btn ghost" id="prResetStudents">학생 점수 모두 0으로</button>
+            <button class="btn ghost" id="prResetGroups">모둠 점수 모두 0으로</button>
+          </div>
+        </div>
+        <div class="pr-member" id="prMember"></div>
+        <div class="row-gap"><button class="btn primary" id="prSetupDone">설정 끝</button></div>
+      </div>
+
+      <div class="pr-bar">
+        <div class="pr-reasons" id="prReasons"></div>
+        <div class="row-gap">
+          <button class="btn ghost" id="prAllPlus">🙌 모두 +1</button>
+          <button class="btn ghost" id="prUndo">↶ 되돌리기</button>
+        </div>
+      </div>
+
+      <div class="pr-stage" id="prStage">
+        <div class="pr-goal" id="prGoal">
+          <div class="pr-goal-text"><b>🏆 우리 반 목표</b> <span id="prGoalNum"></span> <em id="prGoalReward2"></em></div>
+          <div class="pr-goal-track"><div class="pr-goal-fill" id="prGoalFill"></div></div>
+        </div>
+        <div class="pr-grid" id="prGrid"></div>
+        <div class="pr-log" id="prLog"></div>
+        <button class="tb-exit pr-exit" id="prExit" title="크게 보기 끝내기 (Esc)">✕</button>
       </div>
     </section>
 

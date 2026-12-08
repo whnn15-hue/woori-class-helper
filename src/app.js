@@ -24,7 +24,12 @@
         lunch: { ...(window.DEFAULT_LUNCH || { after: 4, start: '12:10', end: '13:00' }) },
         days: {}
       },
-      signal: { act: 0, lamp: null, show: { act: true, light: true, noise: true }, threshold: 70, bell: true }
+      signal: { act: 0, lamp: null, show: { act: true, light: true, noise: true }, threshold: 70, bell: true },
+      praise: {
+        mode: 'student', sort: 'no', scores: {}, groupCount: 6, groupScores: [], groupOf: {},
+        goal: { target: 100, reward: '', progress: 0 },
+        reasons: ['친절', '협동', '노력', '정리정돈', '발표'], reason: null, log: []
+      }
     };
   }
 
@@ -42,7 +47,8 @@
         timer: { ...base.timer, ...(data.timer || {}) },
         clean: { ...base.clean, ...(data.clean || {}) },
         today: { ...base.today, ...(data.today || {}) },
-        signal: { ...base.signal, ...(data.signal || {}) }
+        signal: { ...base.signal, ...(data.signal || {}) },
+        praise: { ...base.praise, ...(data.praise || {}), goal: { ...base.praise.goal, ...((data.praise || {}).goal || {}) } }
       };
     } catch (e) {
       return defaultState();
@@ -109,6 +115,7 @@
     if (tab === 'board') refreshShortcutStatus();
     if (tab === 'today') renderToday();
     if (tab === 'signal') renderSignal();
+    if (tab === 'praise') renderPraise();
   }
 
   // =====================================================
@@ -1215,6 +1222,239 @@
   }
   $('#nzStart').addEventListener('click', nzStart);
   renderSignal();
+
+  // =====================================================
+  // 칭찬 점수판
+  // =====================================================
+  const PR = () => state.praise;
+  const GROUP_COLORS = ['#e8590c', '#1c7ed6', '#2b8a3e', '#9c36b5', '#e03131', '#0c8599', '#f08c00', '#5c7cfa'];
+  function groupName(i) { return `${i + 1}모둠`; }
+  function stars(n) {
+    // 10점마다 🏅, 남은 점수는 ⭐ (최대 9개)
+    const medals = Math.floor(Math.max(0, n) / 10), rest = Math.max(0, n) % 10;
+    return '🏅'.repeat(Math.min(medals, 5)) + (medals > 5 ? `×${medals}` : '') + '⭐'.repeat(rest);
+  }
+  function renderPraise() {
+    const P = PR();
+    while (P.groupScores.length < P.groupCount) P.groupScores.push(0);
+    $$('#prMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === P.mode));
+    $('#prSort').value = P.sort;
+    $('#prReasons').innerHTML = '<span class="hint">칭찬 이유:</span>' + P.reasons.map(r =>
+      `<button class="chip-btn${P.reason === r ? ' on' : ''}" data-reason="${esc(r)}">${esc(r)}</button>`).join('');
+    // 목표
+    const g = P.goal;
+    const pct = Math.min(100, (g.progress / Math.max(1, g.target)) * 100);
+    $('#prGoalNum').textContent = `${g.progress} / ${g.target}점`;
+    $('#prGoalReward2').textContent = g.reward ? `→ ${g.reward}` : '';
+    $('#prGoalFill').style.width = pct + '%';
+    $('#prGoal').classList.toggle('done', g.progress >= g.target);
+    // 카드
+    let items;
+    if (P.mode === 'student') {
+      items = state.students.map((st, i) => ({ key: st.id, no: i + 1, name: st.name, score: P.scores[st.id] || 0,
+        sub: P.groupOf[st.id] != null && P.groupOf[st.id] < P.groupCount ? groupName(P.groupOf[st.id]) : '', color: P.groupOf[st.id] != null ? GROUP_COLORS[P.groupOf[st.id] % 8] : null, absent: st.absent }));
+    } else {
+      items = Array.from({ length: P.groupCount }, (_, i) => ({ key: i, no: i + 1, name: groupName(i), score: P.groupScores[i] || 0,
+        sub: state.students.filter(st => P.groupOf[st.id] === i).map(st => st.name).join(' · ') || '모둠원 없음', color: GROUP_COLORS[i % 8] }));
+    }
+    if (P.sort === 'score') items = items.slice().sort((a, b) => b.score - a.score || a.no - b.no);
+    const grid = $('#prGrid');
+    grid.classList.toggle('groups', P.mode === 'group');
+    grid.style.setProperty('--cols', P.groupCount <= 4 ? P.groupCount : Math.ceil(P.groupCount / 2));
+    grid.innerHTML = items.length ? items.map(it => `
+      <div class="pr-card${it.absent ? ' absent' : ''}" data-key="${it.key}" style="${it.color ? `--gc:${it.color}` : ''}">
+        <button class="pr-minus" title="−1점">−</button>
+        <div class="pr-name">${esc(it.name)}</div>
+        <div class="pr-score">${it.score}</div>
+        <div class="pr-stars">${stars(it.score)}</div>
+        ${it.sub ? `<div class="pr-sub">${esc(it.sub)}</div>` : ''}
+      </div>`).join('') : '<div class="empty">학생 명단을 먼저 넣어 주세요.</div>';
+    // 최근 기록
+    const recent = P.log.slice(-4).reverse().map(l => {
+      const who = l.kind === 'g' ? groupName(l.key) : (l.key === 'all' ? '우리 반 모두' : nameOf(l.key));
+      return `<span>${esc(who)} ${l.d > 0 ? '+' : ''}${l.d}${l.reason ? ` · ${esc(l.reason)}` : ''}</span>`;
+    });
+    $('#prLog').innerHTML = recent.length ? '최근: ' + recent.join('') : '';
+  }
+
+  function floatText(card, text, minus) {
+    if (!card) return;
+    const f = document.createElement('div');
+    f.className = 'pr-float' + (minus ? ' minus' : '');
+    f.textContent = text;
+    card.appendChild(f);
+    setTimeout(() => f.remove(), 900);
+    card.classList.remove('bump'); void card.offsetWidth; card.classList.add('bump');
+  }
+  function addPoint(kind, key, d) {
+    const P = PR();
+    const before = P.goal.progress;
+    if (kind === 's') {
+      if (d < 0 && !(P.scores[key] > 0)) return;
+      P.scores[key] = (P.scores[key] || 0) + d;
+    } else {
+      if (d < 0 && !(P.groupScores[key] > 0)) return;
+      P.groupScores[key] = (P.groupScores[key] || 0) + d;
+    }
+    P.goal.progress = Math.max(0, P.goal.progress + d);
+    P.log.push({ kind, key, d, reason: d > 0 ? P.reason : null, t: Date.now() });
+    if (P.log.length > 300) P.log.splice(0, P.log.length - 300);
+    save();
+    const newScore = kind === 's' ? P.scores[key] : P.groupScores[key];
+    renderPraise();
+    const card = $(`#prGrid .pr-card[data-key="${key}"]`);
+    floatText(card, d > 0 ? `+${d}${P.reason ? ' ' + P.reason : ''}` : `${d}`, d < 0);
+    if (d > 0) {
+      beep(1318, 0.12, 0.2); beep(1760, 0.18, 0.18, 0.08);
+      if (newScore % 10 === 0) { card && card.classList.add('medal'); beep(2093, 0.3, 0.2, 0.2); }
+    }
+    if (before < P.goal.target && P.goal.progress >= P.goal.target) celebrate();
+  }
+  function celebrate() {
+    const P = PR();
+    const host = document.fullscreenElement || document.body;
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    const colors = ['#ff6b6b', '#ffd43b', '#51cf66', '#339af0', '#cc5de8', '#ff922b'];
+    for (let i = 0; i < 120; i++) {
+      const c = document.createElement('i');
+      c.style.left = Math.random() * 100 + '%';
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = Math.random() * 0.8 + 's';
+      c.style.animationDuration = 2.2 + Math.random() * 1.6 + 's';
+      c.style.transform = `rotate(${Math.random() * 360}deg)`;
+      box.appendChild(c);
+    }
+    const msg = document.createElement('div');
+    msg.className = 'confetti-msg';
+    msg.innerHTML = `🎉 목표 달성! 🎉${P.goal.reward ? `<small>${esc(P.goal.reward)}</small>` : ''}`;
+    box.appendChild(msg);
+    host.appendChild(box);
+    [0, 0.15, 0.3, 0.5].forEach((w, i) => beep([1047, 1319, 1568, 2093][i], 0.35, 0.25, w));
+    box.addEventListener('click', () => box.remove());
+    setTimeout(() => box.remove(), 6000);
+  }
+
+  $('#prGrid').addEventListener('click', e => {
+    const card = e.target.closest('.pr-card'); if (!card) return;
+    const P = PR();
+    const kind = P.mode === 'student' ? 's' : 'g';
+    const key = +card.dataset.key;
+    addPoint(kind, key, e.target.closest('.pr-minus') ? -1 : 1);
+  });
+  $('#prGrid').addEventListener('contextmenu', e => {
+    const card = e.target.closest('.pr-card'); if (!card) return;
+    e.preventDefault();
+    addPoint(PR().mode === 'student' ? 's' : 'g', +card.dataset.key, -1);
+  });
+  $('#prMode').addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]'); if (!b) return;
+    PR().mode = b.dataset.mode; save(); renderPraise();
+  });
+  $('#prSort').addEventListener('change', e => { PR().sort = e.target.value; save(); renderPraise(); });
+  $('#prReasons').addEventListener('click', e => {
+    const b = e.target.closest('[data-reason]'); if (!b) return;
+    const P = PR();
+    P.reason = P.reason === b.dataset.reason ? null : b.dataset.reason;
+    save(); renderPraise();
+  });
+  $('#prAllPlus').addEventListener('click', () => {
+    const P = PR();
+    const before = P.goal.progress;
+    let n = 0;
+    if (P.mode === 'student') state.students.forEach(st => { if (!st.absent) { P.scores[st.id] = (P.scores[st.id] || 0) + 1; n++; } });
+    else for (let i = 0; i < P.groupCount; i++) { P.groupScores[i] = (P.groupScores[i] || 0) + 1; n++; }
+    if (!n) return;
+    P.goal.progress += n;
+    P.log.push({ kind: P.mode === 'student' ? 'S' : 'G', key: 'all', d: 1, n, reason: P.reason, t: Date.now() });
+    save(); renderPraise();
+    $$('#prGrid .pr-card').forEach(c => { if (!c.classList.contains('absent')) floatText(c, '+1'); });
+    [0, 0.1, 0.2].forEach((w, i) => beep([1047, 1319, 1568][i], 0.2, 0.2, w));
+    if (before < P.goal.target && P.goal.progress >= P.goal.target) celebrate();
+  });
+  $('#prUndo').addEventListener('click', () => {
+    const P = PR();
+    const l = P.log.pop();
+    if (!l) { toast('되돌릴 기록이 없어요.'); return; }
+    if (l.key === 'all') {
+      if (l.kind === 'S') state.students.forEach(st => { if (P.scores[st.id] > 0 && !st.absent) P.scores[st.id] -= 1; });
+      else for (let i = 0; i < P.groupCount; i++) if (P.groupScores[i] > 0) P.groupScores[i] -= 1;
+      P.goal.progress = Math.max(0, P.goal.progress - (l.n || 0));
+    } else if (l.kind === 's') {
+      P.scores[l.key] = Math.max(0, (P.scores[l.key] || 0) - l.d);
+      P.goal.progress = Math.max(0, P.goal.progress - l.d);
+    } else {
+      P.groupScores[l.key] = Math.max(0, (P.groupScores[l.key] || 0) - l.d);
+      P.goal.progress = Math.max(0, P.goal.progress - l.d);
+    }
+    save(); renderPraise();
+    toast('방금 준 점수를 되돌렸어요.');
+  });
+
+  // 설정
+  function renderPraiseSetup() {
+    const P = PR();
+    $('#prGoalTarget').value = P.goal.target;
+    $('#prGoalReward').value = P.goal.reward;
+    $('#prReasonsIn').value = P.reasons.join(', ');
+    $('#prGroupCount').innerHTML = [2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === P.groupCount ? 'selected' : ''}>${n}</option>`).join('');
+    const opts = gi => `<option value="">-</option>` + Array.from({ length: P.groupCount }, (_, i) =>
+      `<option value="${i}" ${gi === i ? 'selected' : ''}>${groupName(i)}</option>`).join('');
+    $('#prMember').innerHTML = state.students.map(st =>
+      `<label class="pm-row" style="--gc:${P.groupOf[st.id] != null ? GROUP_COLORS[P.groupOf[st.id] % 8] : '#ccc'}"><span>${esc(st.name)}</span><select data-id="${st.id}">${opts(P.groupOf[st.id])}</select></label>`).join('');
+  }
+  $('#prSetupBtn').addEventListener('click', () => { $('#prSetup').classList.toggle('hidden'); renderPraiseSetup(); });
+  $('#prSetupDone').addEventListener('click', () => { $('#prSetup').classList.add('hidden'); renderPraise(); });
+  $('#prGoalTarget').addEventListener('change', e => { PR().goal.target = Math.max(5, +e.target.value || 100); save(); renderPraise(); });
+  $('#prGoalReward').addEventListener('input', e => { PR().goal.reward = e.target.value; save(); renderPraise(); });
+  $('#prGoalReset').addEventListener('click', () => {
+    if (!confirm('우리 반 목표 점수를 0부터 다시 모을까요? (학생·모둠 점수는 그대로예요)')) return;
+    PR().goal.progress = 0; save(); renderPraise();
+  });
+  $('#prReasonsIn').addEventListener('change', e => {
+    const P = PR();
+    P.reasons = e.target.value.split(/[,，]/).map(x => x.trim()).filter(Boolean).slice(0, 10);
+    if (!P.reasons.includes(P.reason)) P.reason = null;
+    save(); renderPraise();
+  });
+  $('#prGroupCount').addEventListener('change', e => {
+    const P = PR();
+    P.groupCount = +e.target.value;
+    Object.keys(P.groupOf).forEach(id => { if (P.groupOf[id] >= P.groupCount) delete P.groupOf[id]; });
+    save(); renderPraiseSetup(); renderPraise();
+  });
+  $('#prGroupRandom').addEventListener('click', () => {
+    const P = PR();
+    if (Object.keys(P.groupOf).length && !confirm('지금 모둠을 지우고 무작위로 다시 나눌까요?')) return;
+    P.groupOf = {};
+    shuffle(state.students).forEach((st, i) => { P.groupOf[st.id] = i % P.groupCount; });
+    save(); renderPraiseSetup(); renderPraise();
+    toast(`${P.groupCount}모둠으로 나눴어요.`);
+  });
+  $('#prMember').addEventListener('change', e => {
+    const sel = e.target.closest('select'); if (!sel) return;
+    const P = PR();
+    if (sel.value === '') delete P.groupOf[sel.dataset.id]; else P.groupOf[sel.dataset.id] = +sel.value;
+    save(); renderPraiseSetup(); renderPraise();
+  });
+  $('#prResetStudents').addEventListener('click', () => {
+    if (!confirm('학생 점수를 모두 0으로 할까요?')) return;
+    PR().scores = {}; PR().log = PR().log.filter(l => l.kind === 'g' || l.kind === 'G'); save(); renderPraise();
+  });
+  $('#prResetGroups').addEventListener('click', () => {
+    if (!confirm('모둠 점수를 모두 0으로 할까요?')) return;
+    PR().groupScores = []; PR().log = PR().log.filter(l => l.kind === 's' || l.kind === 'S'); save(); renderPraise();
+  });
+  $('#prFull').addEventListener('click', () => {
+    const el = $('#prStage');
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.add('pseudo-full'));
+    else el.classList.add('pseudo-full');
+  });
+  $('#prExit').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    $('#prStage').classList.remove('pseudo-full');
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#prStage').classList.remove('pseudo-full'); });
 
   // ---------------- 시작 ----------------
   updateBrand();
