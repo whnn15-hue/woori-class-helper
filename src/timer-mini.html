@@ -9,26 +9,25 @@
   html, body { height: 100%; overflow: hidden; }
   body {
     font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;
-    background: #1f2a24; color: #f4f1e8; user-select: none;
+    background: #263a67; color: #ffffff; user-select: none;
     display: flex; flex-direction: column;
     -webkit-app-region: drag;
   }
-  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: #2f3d35; }
-  .bar i { display: block; height: 100%; background: #8fd19e; width: 100%; transition: width .2s linear; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: #455b83; }
+  .bar i { display: block; height: 100%; background: #a7e6cb; width: 100%; transition: width .2s linear; }
   .time {
     flex: 1; display: flex; align-items: center; justify-content: center;
     font-size: min(30vw, 62vh); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px;
   }
-  .warn .time { color: #ffb36b; }
-  .done { animation: flash .5s steps(2) infinite; }
-  @keyframes flash { 50% { background: #b5432f; } }
-  .ctrl { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; -webkit-app-region: no-drag; opacity: .35; transition: opacity .15s; }
-  body:hover .ctrl { opacity: 1; }
+  .warn .time { color: #ffdc83; }
+  .done { background: #8e3642; }
+  .ctrl { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; -webkit-app-region: no-drag; opacity: .85; transition: opacity .15s; }
+  body:hover .ctrl, .ctrl:focus-within { opacity: 1; }
   button {
-    border: 0; border-radius: 6px; background: #34463b; color: #fff; font-size: 13px;
+    border: 0; border-radius: 6px; background: #405781; color: #fff; font-size: 13px;
     padding: 4px 8px; cursor: pointer; font-family: inherit;
   }
-  button:hover { background: #46604f; }
+  button:hover { background: #526c9a; }
 </style>
 </head>
 <body>
