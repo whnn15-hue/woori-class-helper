@@ -458,9 +458,11 @@
       <div class="slot-area" id="slotArea"></div>
       <!-- 디자인 필요: 돌림판 -->
       <div class="wheel-area hidden" id="wheelArea">
-        <div class="wheel-pin">▼</div>
+        <div class="wheel-dial"><div class="wheel-pin" aria-hidden="true">▼</div>
         <div class="wheel" id="wheel"></div>
-        <div class="wheel-result" id="wheelResult"></div>
+        </div>
+        <ol class="wheel-key" id="wheelKey" aria-label="돌림판 칸 순서"></ol>
+        <div class="wheel-result" id="wheelResult" aria-live="polite"></div>
       </div>
       <div class="pick-foot">
         <div class="hint" id="pickInfo"></div>

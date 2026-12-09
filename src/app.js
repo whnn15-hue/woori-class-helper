@@ -972,14 +972,14 @@
     return pickPool().map(s => ({ id: s.id, name: P.numOnly ? `${stNo(s.id)}번` : s.name }));
   }
   const pickedList = () => state.pick.unit === 'group' ? state.pick.pickedGroups : state.pick.picked;
-  function renderPickIdle() {
+  function renderPickIdle(keepWheel = false) {
     const P = state.pick;
     $$('#pickUnit button').forEach(b => b.classList.toggle('on', b.dataset.u === P.unit));
     $$('#pickView button').forEach(b => b.classList.toggle('on', b.dataset.v === P.view));
     $('#pickNumOnly').checked = !!P.numOnly;
     $('#slotArea').classList.toggle('hidden', P.view === 'wheel');
     $('#wheelArea').classList.toggle('hidden', P.view !== 'wheel');
-    if (P.view === 'wheel' && !picking) drawWheel(pickEntries());
+    if (P.view === 'wheel' && !picking && !keepWheel) drawWheel(pickEntries());
     $('#pickCount').textContent = P.count;
     $('#pickExcludeAbsent').checked = P.excludeAbsent;
     $('#pickNoRepeat').checked = P.noRepeat;
@@ -1016,10 +1016,12 @@
   function drawWheel(list) {
     const w = $('#wheel');
     const n = list.length;
+    $('#wheelKey').innerHTML = list.map(x => `<li>${esc(x.name)}</li>`).join('');
     if (!n) { w.style.background = '#dee2e6'; w.innerHTML = ''; return; }
     const seg = 360 / n;
     w.style.background = `conic-gradient(${list.map((x, i) => `${WHEEL_COLORS[i % 8]} ${i * seg}deg ${(i + 1) * seg}deg`).join(',')})`;
-    w.innerHTML = list.map((x, i) => `<span style="transform:rotate(${i * seg + seg / 2}deg)"><b>${esc(x.name)}</b></span>`).join('');
+    const labelStride = Math.ceil(n / 32);
+    w.innerHTML = list.map((x, i) => i % labelStride ? '' : `<span style="--angle:${i * seg + seg / 2}deg"><b>${i + 1}</b></span>`).join('');
     w.classList.toggle('many', n > 16);
   }
   function spinWheel(pool) {
@@ -1031,6 +1033,7 @@
     // 바늘은 위쪽: k번째 칸 가운데가 위로 오게
     const target = 360 - (k * seg + seg / 2) + (Math.random() - 0.5) * seg * 0.6;
     wheelAngle = wheelAngle - (wheelAngle % 360) + 360 * 6 + target;
+    w.style.setProperty('--turn', wheelAngle + 'deg');
     w.style.transition = 'transform 4.2s cubic-bezier(.12,.7,.15,1)';
     w.style.transform = `rotate(${wheelAngle}deg)`;
     $('#wheelResult').textContent = '';
@@ -1043,7 +1046,7 @@
       beep(880, 0.12, 0.2); beep(1318, 0.25, 0.2, 0.12);
       const list = pickedList();
       if (!list.includes(winner.id)) list.push(winner.id);
-      save(); renderPickIdle();
+      save(); renderPickIdle(true);
     }, 4300);
   }
 
@@ -1208,10 +1211,17 @@
     showBigAlert('⏰ 시간 끝!');
   }
   function showBigAlert(text) {
+    (document.fullscreenElement || document.body).appendChild($('#bigAlert'));
     $('#bigAlertText').textContent = text;
     $('#bigAlert').classList.remove('hidden');
   }
-  $('#bigAlert').addEventListener('click', () => $('#bigAlert').classList.add('hidden'));
+  $('#bigAlert').addEventListener('click', () => {
+    $('#bigAlert').classList.add('hidden');
+    document.body.appendChild($('#bigAlert'));
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!$('#bigAlert').classList.contains('hidden')) (document.fullscreenElement || document.body).appendChild($('#bigAlert'));
+  });
 
   $('#timerPresets').addEventListener('click', e => {
     const b = e.target.closest('[data-sec]');
@@ -2606,14 +2616,15 @@
       if (newScore % 10 === 0) { card && card.classList.add('medal'); beep(2093, 0.3, 0.2, 0.2); }
     }
     const hit = goalCrossed(before, P.goal.progress);
-    if (hit) { $('#prPop').classList.add('hidden'); celebrate(hit.reward); }
+    if (hit) { $('#prPop').classList.add('hidden'); celebrate(hit); }
   }
-  function celebrate(reward) {
-    const P = PR();
-    if (reward === undefined) reward = P.goal.reward;
+  function celebrate(hit) {
+    const { reward, at } = hit;
+    const stage = goalStages().findIndex(s => s.at === at);
+    const symbol = ['🌱', '🌼', '🏆'][Math.min(2, Math.max(0, stage))];
     const host = document.fullscreenElement || document.body;
     const box = document.createElement('div');
-    box.className = 'confetti';
+    box.className = 'confetti milestone-' + Math.min(3, Math.max(1, stage + 1));
     const colors = ['#ff6b6b', '#ffd43b', '#51cf66', '#339af0', '#cc5de8', '#ff922b'];
     for (let i = 0; i < 120; i++) {
       const c = document.createElement('i');
@@ -2626,7 +2637,7 @@
     }
     const msg = document.createElement('div');
     msg.className = 'confetti-msg';
-    msg.innerHTML = `🎉 목표 달성! 🎉${reward ? `<small>${esc(reward)}</small>` : ''}`;
+    msg.innerHTML = `${symbol} ${at}점 달성!${reward ? `<small>${esc(reward)}</small>` : ''}`;
     box.appendChild(msg);
     host.appendChild(box);
     [0, 0.15, 0.3, 0.5].forEach((w, i) => beep([1047, 1319, 1568, 2093][i], 0.35, 0.25, w));
@@ -2671,7 +2682,7 @@
     $$('#prGrid .pr-card').forEach(c => { if (!c.classList.contains('absent')) floatText(c, '+1'); });
     [0, 0.1, 0.2].forEach((w, i) => beep([1047, 1319, 1568][i], 0.2, 0.2, w));
     const hit = goalCrossed(before, P.goal.progress);
-    if (hit) celebrate(hit.reward);
+    if (hit) celebrate(hit);
   });
   $('#prUndo').addEventListener('click', () => {
     const P = PR();

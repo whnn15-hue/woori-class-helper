@@ -127,3 +127,65 @@
 
 /* ---------- 설정: 메뉴 ---------- */
 .set-menus { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+
+/* 안내판과 교사용 편집 화면 */
+.tb-scene { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.4cqw; }
+.tb-scene .tb-col { background: #ffffff12; padding: 1.4cqw; border-radius: 12px; border-top: 4px solid #a6dbc4; }
+.tb-home .tb-col { border-top-color: #ffe08a; }
+.tb-home-title { color: #fff3bd; }
+.tb-chip { background: #163f37; font-size: clamp(15px,2.2cqw,44px); }
+.tb-extra { max-height: 27%; overflow: auto; }
+#todayMore .setup-cols { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(300px,100%),1fr)); gap: 18px; }
+#todayMore .setup-cols > div { background: var(--paper); border-radius: 12px; padding: 14px; min-width: 0; }
+#todayMore h3:not(:first-child) { margin-top: 18px; }
+#todayMore :is(textarea,input:not([type=checkbox])) { max-width: 100%; background: white; border: 1px solid var(--line); border-radius: 7px; padding: 8px; }
+#todayMore .area-row { flex-wrap: wrap; }
+#todayMore summary { cursor: pointer; padding-block: 10px; }
+.big-alert-inner { max-width: 92vw; max-height: 90vh; overflow: auto; text-align: center; }
+
+/* 시간은 원의 면적이나 막대 길이가 줄어도 같은 크기로 읽습니다. */
+.timer-wrap.style-bar .timer-face { aspect-ratio: 1.85; border-radius: 20px; background: var(--navy); color: white; }
+.style-bar .timer-text { bottom: 18%; }
+.style-bar .timer-bar { left: 8%; right: 8%; bottom: 15%; background: #51688a; }
+.style-bar .timer-bar-fill { background: #abe5ce; }
+.style-bar .timer-face.warn .timer-text { color: #ffe08a; }
+.style-bar .timer-bar-fill.warn { background: #ffca65; }
+.act-pie { transform: none; width: clamp(74px,12vh,150px); border: 2px solid white; box-shadow: var(--shadow); pointer-events: none; }
+.act-pie span { color: var(--navy); font-variant-numeric: tabular-nums; }
+.nz-quiet:not(:empty) { padding: 5px 10px; border-radius: 8px; color: #245a47; background: #e0f3e9; font-size: clamp(16px,2.5cqh,32px); font-weight: 800; }
+.nz-note { color: var(--muted); opacity: 1; }
+.sg-stage:has(.nz-ctrl) { min-height: 500px; }
+
+/* 돌림판의 번호와 가로 명단은 같은 순서를 사용합니다. */
+.wheel-area { flex: 1 0 auto; display: grid; grid-template-columns: auto minmax(175px,320px); align-content: center; justify-content: center; gap: 16px 24px; }
+.wheel-dial { position: relative; padding-top: 14px; }
+.wheel-pin { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); color: var(--navy); }
+.wheel { width: min(48vh,35vw); container-type: inline-size; border-color: var(--navy); }
+.wheel::after { content: ''; position: absolute; inset: 44%; border: 5px solid white; border-radius: 50%; background: var(--navy); }
+.wheel span { transform: rotate(var(--angle)); }
+.wheel span b, .wheel.many span b { writing-mode: horizontal-tb; top: 5%; font: 800 clamp(11px,4cqw,22px)/1.2 sans-serif; color: #1c2943; transform: translateX(-50%) rotate(calc(0deg - var(--angle) - var(--turn,0deg))); }
+.wheel-key { max-height: min(48vh,35vw); overflow: auto; display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); align-content: start; gap: 4px 8px; padding: 10px; border-radius: 12px; background: white; list-style-position: inside; font-weight: 700; }
+.wheel-key li::marker { color: var(--blue); }
+.wheel-key:empty { display: none; }
+.wheel-result { grid-column: 1/-1; text-align: center; color: var(--navy); }
+
+/* 단계별 학급 목표 */
+.pr-stage-mark { width: auto; padding-left: 4px; border-left: 2px solid currentColor; color: var(--navy); background: #fff4cf; font-size: clamp(12px,1.1vw,20px); font-weight: 800; }
+.pr-pop { max-width: 90%; border: 2px solid #90bea7; background: #effaf3; color: #1d503d; }
+.pr-pop.show { animation: praise-note 1.8s ease both; }
+@keyframes praise-note { 0%,100% { opacity: 0; } 12%,82% { opacity: 1; } }
+.confetti-msg { white-space: normal; }
+.milestone-1 .confetti-msg { background: #e2f6e7; color: #22553e; }
+.milestone-2 .confetti-msg { background: #fff0da; color: #79441d; }
+.milestone-3 .confetti-msg { background: var(--navy); color: #ffe08a; }
+.milestone-3 .confetti-msg small { color: white; }
+.ps-row.low { border-left: 4px solid #bd8433; }
+.roster-grid { grid-template-columns: repeat(auto-fill,minmax(min(310px,100%),1fr)); }
+.r-birth { width: 64px; min-height: 44px; background: #f0f4fa; }
+.roster-danger { flex-wrap: wrap; padding: 12px; border-radius: 10px; background: #fbf1ef; }
+.set-menus { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 4px; }
+.set-menus label { border-radius: 8px; padding-inline: 8px; background: var(--paper); }
+@media (prefers-reduced-motion: reduce) { .pr-pop.show { animation: none; } }
+#verText { flex-basis: 100%; color: var(--navy); font-weight: 700; }
+.r-absent { white-space: nowrap; }
+.wheel-key { grid-auto-flow: row; }
