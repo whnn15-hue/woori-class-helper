@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, design-2]
 permissions:
-  contents: read
+  contents: write
 jobs:
   package:
     runs-on: windows-latest
@@ -24,6 +24,22 @@ jobs:
         run: |
           python -m pip install pefile
           python tests/package_icons.py
+      - name: Publish to Releases (main only)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          cp "dist/우리반도우미-$v.exe" "woori-class-helper-$v.exe"
+          cp "dist/우리반도우미-설치-$v.exe" "woori-class-helper-setup-$v.exe"
+          if ! gh release view "v$v" >/dev/null 2>&1; then
+            gh release create "v$v" --title "우리반 도우미 $v" --notes "woori-class-helper-$v.exe: 설치 없이 바로 실행 (학교 컴퓨터 추천)
+          woori-class-helper-setup-$v.exe: 설치판 (시작 메뉴·바탕화면 바로 가기)
+
+          Windows 보호 창이 뜨면 추가 정보 → 실행을 눌러 주세요."
+          fi
+          gh release upload "v$v" "woori-class-helper-$v.exe" "woori-class-helper-setup-$v.exe" --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: woori-windows
