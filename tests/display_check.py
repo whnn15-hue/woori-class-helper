@@ -55,6 +55,10 @@ def audit(browser, scale):
     def full(button, name):
         page.click("#" + button)
         page.wait_for_selector(":fullscreen")
+        if button == "prFull":
+            page.wait_for_selector("#prStage.coop-big")
+            if name == "goal":
+                page.wait_for_selector("#prStage.goal-only")
         capture(name)
         page.evaluate("document.exitFullscreen()")
 
