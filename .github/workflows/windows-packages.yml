@@ -1,0 +1,41 @@
+name: Windows package check
+on:
+  workflow_dispatch:
+  push:
+    branches: [design-2]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:win -- --publish never
+      - run: npm run dist:setup -- --publish never
+      - name: Check pencil icons
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $expected = [Drawing.Icon]::new((Resolve-Path build/icon.ico).Path, 32, 32).ToBitmap()
+          $packages = @(Get-ChildItem dist/*.exe)
+          if ($packages.Count -ne 2) { throw 'Expected portable and installer packages' }
+          foreach ($file in $packages) {
+            $actual = [Drawing.Icon]::ExtractAssociatedIcon($file.FullName).ToBitmap()
+            $actual = [Drawing.Bitmap]::new($actual, 32, 32)
+            $errorSum = 0
+            foreach ($x in 0..31) { foreach ($y in 0..31) {
+              $a = $actual.GetPixel($x,$y)
+              $b = $expected.GetPixel($x,$y)
+              $errorSum += [Math]::Abs([int]$a.R-$b.R) + [Math]::Abs([int]$a.G-$b.G) + [Math]::Abs([int]$a.B-$b.B)
+            }}
+            if ($errorSum / 3072 -gt 25) { throw "Unexpected icon in $file" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: woori-windows
+          path: dist/*.exe

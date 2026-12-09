@@ -189,3 +189,43 @@
 #verText { flex-basis: 100%; color: var(--navy); font-weight: 700; }
 .r-absent { white-space: nowrap; }
 .wheel-key { grid-auto-flow: row; }
+
+/* 교사용 현황과 입력 화면 */
+.pr-status .ps-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; background: white; border: 1px solid var(--line); padding: 10px 12px; }
+.pr-status .ps-row.low { border-left: 4px solid #af7837; }
+.ps-row b { color: var(--blue); font-variant-numeric: tabular-nums; }
+.ps-row small { grid-column: 1/-1; opacity: 1; color: var(--muted); }
+.roster-grid { grid-template-columns: repeat(auto-fill,minmax(min(340px,100%),1fr)); }
+.r-birth { border: 1px solid #b1c0d3; color: var(--ink); text-align: center; font-variant-numeric: tabular-nums; }
+.roster-card.mark-late { border-left: 4px solid #b98116; }
+.roster-card.mark-early { border-left: 4px solid #7c58ac; }
+.roster-card.mark-trip { border-left: 4px solid #4385ad; }
+.roster-danger { align-items: center; border: 1px solid #debcb7; }
+.roster-danger .danger { margin-inline-start: auto; border-color: #aa645d; }
+.set-menus label { border: 1px solid var(--line); min-height: 44px; }
+.set-menus label:has(:checked) { background: #e7f3ee; border-color: #9bbdad; color: #214f3d; }
+.tb-scene { grid-auto-rows: max-content; }
+.role-stage:fullscreen, .sub-stage:fullscreen { overflow-y: auto; }
+.sub-stage:fullscreen .sub-card { min-height: 90px; }
+#subStage:fullscreen .sub-card { min-height: clamp(90px,10vh,150px); }
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  html, body.printing { height: auto; }
+  #printArea { font: 10pt/1.3 "Malgun Gothic", "Noto Sans CJK KR", sans-serif; overflow-wrap: anywhere; }
+  #printArea h2 { font-size: 17pt; border-bottom: 1.5pt solid #263a67; padding-bottom: 2mm; margin-bottom: 3mm; }
+  #printArea .p-seats { width: 100%; table-layout: fixed; border-spacing: 1mm; }
+  #printArea .p-seats td { width: auto; height: 9mm; font-size: 11pt; }
+  #printArea .p-seats td.aisle { width: 4mm; }
+  #printArea .p-board, #printArea .p-seats + .p-board { margin: 1mm auto; padding: 1mm; }
+  #printArea .p-sub { margin: 2mm 0; }
+  #printArea .p-list { display: block; width: 100%; }
+  #printArea .p-list tbody { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1mm 3mm; }
+  #printArea .p-list tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); border-bottom: .3mm solid #bac1cb; break-inside: avoid; }
+  #printArea .p-list td, #printArea .p-list th { border: 0; padding: 1mm; }
+  #printArea .p-week, #printArea .clean-table { width: 100%; table-layout: fixed; }
+  #printArea .p-week :is(td,th), #printArea .clean-table :is(td,th) { min-width: 0; padding: 1.5mm; font-size: 10pt; border: .25mm solid #727c87; }
+  #printArea .p-week th:first-child { width: 18mm; }
+  #printArea .p-week td.p-tall { height: 14mm; }
+  #printArea .chip { white-space: normal; font-size: 10pt; }
+}
