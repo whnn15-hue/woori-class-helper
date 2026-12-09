@@ -2,7 +2,7 @@ name: Windows package check
 on:
   workflow_dispatch:
   push:
-    branches: [design-2]
+    branches: [main, design-2]
 permissions:
   contents: read
 jobs:
