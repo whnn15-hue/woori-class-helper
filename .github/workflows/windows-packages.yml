@@ -1,0 +1,39 @@
+name: Windows package check
+on:
+  workflow_dispatch:
+  push:
+    branches: [design-2]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:win -- --publish never
+      - run: npm run dist:setup -- --publish never
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check embedded pencil icon resources
+        run: |
+          python -m pip install pefile
+          python tests/package_icons.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: woori-windows
+          path: dist/*.exe
+      - name: Capture TV screens and A4 printouts
+        run: |
+          python -m pip install playwright pymupdf
+          python -m playwright install chromium
+          python tests/display_check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classroom-display-check
+          path: display-check/
