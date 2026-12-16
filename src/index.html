@@ -11,7 +11,7 @@
 <div class="app">
   <nav class="side">
     <div class="brand">
-      <div class="brand-mark">우</div>
+      <div class="brand-mark" aria-hidden="true"></div>
       <div>
         <div class="brand-name">우리반 도우미</div>
         <div class="brand-sub" id="brandSub">학생 0명</div>
@@ -118,9 +118,9 @@
         <div class="today-board" id="todayBoard">
           <div class="tb-top">
             <div class="tb-date" id="tbDate"></div>
+            <div class="tb-now" id="tbNow"></div>
             <div class="tb-clock" id="tbClock"></div>
           </div>
-          <div class="tb-now" id="tbNow"></div>
           <div class="tb-extra hidden" id="tbExtra"></div>
           <div class="tb-scene tb-morning" id="tbMorning">
             <div class="tb-col">
@@ -165,16 +165,16 @@
 
         <div class="today-edit">
           <div class="te-date">
-            <button class="btn ghost" id="todayPrev">◀</button>
+            <button class="btn ghost" id="todayPrev" aria-label="전날">◀</button>
             <b id="todayEditDate"></b>
-            <button class="btn ghost" id="todayNext">▶</button>
+            <button class="btn ghost" id="todayNext" aria-label="다음 날">▶</button>
             <button class="btn ghost" id="todayToday">오늘</button>
           </div>
-          <label class="te-label">🎒 준비물 <span>(한 줄에 하나씩)</span></label>
+          <label class="te-label" for="todayItems">🎒 준비물 <span>(한 줄에 하나씩)</span></label>
           <textarea id="todayItems" rows="4" placeholder="색연필&#10;리코더"></textarea>
-          <label class="te-label">📌 알림 <span>(한 줄에 하나씩)</span></label>
+          <label class="te-label" for="todayNotices">📌 알림 <span>(한 줄에 하나씩)</span></label>
           <textarea id="todayNotices" rows="5" placeholder="3교시 강당에서 안전 교육&#10;우유 꼭 마시기"></textarea>
-          <label class="te-label">💬 오늘의 한마디</label>
+          <label class="te-label" for="todayQuote">💬 오늘의 한마디</label>
           <input type="text" id="todayQuote" maxlength="80" placeholder="오늘도 서로 친절하게!">
           <button class="btn ghost" id="todayCopyPrev">어제 쓴 내용 가져오기</button>
         </div>
@@ -433,9 +433,9 @@
         </div>
         <div class="head-actions">
           <div class="stepper">
-            <button class="btn ghost" id="pickMinus">−</button>
+            <button class="btn ghost" id="pickMinus" aria-label="뽑을 인원 줄이기">−</button>
             <span id="pickCount">1</span>명
-            <button class="btn ghost" id="pickPlus">＋</button>
+            <button class="btn ghost" id="pickPlus" aria-label="뽑을 인원 늘리기">＋</button>
           </div>
           <div class="seg" id="pickUnit" title="누구를 뽑을까요">
             <button data-u="student">학생</button><button data-u="group">모둠</button>
@@ -550,8 +550,8 @@
         </div>
       </header>
       <div class="paste-box hidden" id="rosterPaste">
-        <div class="hint">한 줄에 한 명씩 붙여 넣으세요. 엑셀에서 번호·이름·생일 칸을 그대로 복사해도 돼요. 예) "1 김민준 3/15". <b>지금 명단을 모두 바꿉니다.</b></div>
-        <textarea id="rosterPasteText" rows="10" placeholder="김민준&#10;이서연&#10;박도윤"></textarea>
+        <div class="hint">한 줄에 한 명씩 붙여 넣으세요. 엑셀에서 번호·이름·생일 칸을 그대로 복사해도 돼요. 예) "1 가상학생 3/15". <b>지금 명단을 모두 바꿉니다.</b></div>
+        <textarea id="rosterPasteText" aria-label="새 명단" rows="10" placeholder="학생가&#10;학생나&#10;학생다"></textarea>
         <div class="row-gap">
           <button class="btn ghost" id="rosterPasteCancel">취소</button>
           <button class="btn primary" id="rosterPasteApply">이 명단으로 바꾸기</button>
