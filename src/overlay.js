@@ -5,16 +5,19 @@
   const bg = $('#bg'), ink = $('#ink'), live = $('#live');
   const bgx = bg.getContext('2d'), inkx = ink.getContext('2d'), livex = live.getContext('2d');
   const hasApp = !!window.helper;
+  const drawControls = $('#drawControls'), toolbar = $('#toolbar'), toolsToggle = $('#toolsToggle');
 
   const COLORS = ['#e53935', '#1e63d6', '#222222', '#2e9e44', '#ffd400', '#ffffff'];
   const WIDTHS = [3, 6, 12];
   const BOARD = '#24453a';
+  const INITIAL_ZOOM = 1.5;
 
   let W = window.innerWidth, H = window.innerHeight, DPR = window.devicePixelRatio || 1;
   let shot = null;            // 찍은 화면 그림
   let crop = null;            // 판서 배경으로 쓸 화면 부분 {sx, sy, sw, sh}
   let mode = 'zoom';
   let bgMode = 'live';
+  let session = 0;
 
   const pen = { tool: 'pen', color: COLORS[0], w: 1 };
   const actions = [];         // 되돌리기를 위한 기록
@@ -40,7 +43,7 @@
   // =====================================================
   // 확대
   // =====================================================
-  const Z = { level: 2, target: 2, mx: W / 2, my: H / 2, raf: 0 };
+  const Z = { level: INITIAL_ZOOM, target: INITIAL_ZOOM, mx: W / 2, my: H / 2, raf: 0 };
 
   function zoomCrop(level, mx, my) {
     // 마우스가 가리키는 곳이 그대로 머무르도록 잘라내기
@@ -82,7 +85,7 @@
     if (mode !== 'zoom') return;
     e.preventDefault();
     const dir = e.deltaY < 0 ? 1 : -1;
-    Z.target = Math.max(2, Math.min(8, Math.round((Z.target + dir * 0.5) * 2) / 2));
+    Z.target = Math.max(INITIAL_ZOOM, Math.min(8, Z.target + dir * 0.5));
     animateZoom();
   }, { passive: false });
   bg.addEventListener('contextmenu', e => { e.preventDefault(); if (mode === 'zoom') close(); });
@@ -185,7 +188,8 @@
   }
 
   live.addEventListener('pointerdown', e => {
-    if (mode !== 'draw' || e.button === 2) return;
+    if (mode !== 'draw' || current || e.button === 2) return;
+    setToolsOpen(false);
     live.setPointerCapture(e.pointerId);
     // 펜 뒤쪽 지우개 버튼
     const tool = (e.pointerType === 'pen' && (e.buttons & 32)) ? 'eraser' : pen.tool;
@@ -252,7 +256,10 @@
   }
   live.addEventListener('pointerup', finish);
   live.addEventListener('pointercancel', finish);
-  live.addEventListener('contextmenu', e => e.preventDefault());
+  live.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (e.button === 2 && !current) setToolsOpen(toolbar.hidden);
+  });
 
   function undo() {
     if (!actions.length) { msg('되돌릴 것이 없어요.'); return; }
@@ -268,6 +275,12 @@
   }
 
   // ---------- 도구 막대 ----------
+  function setToolsOpen(open) {
+    toolbar.hidden = !open;
+    toolsToggle.setAttribute('aria-expanded', String(open));
+  }
+  toolsToggle.addEventListener('click', () => setToolsOpen(toolbar.hidden));
+
   $('#colors').innerHTML = COLORS.map((c, i) => `<button data-c="${c}" class="${i === 0 ? 'on' : ''}" title="색"><span style="background:${c}"></span></button>`).join('');
   function setTool(t) {
     pen.tool = t;
@@ -279,16 +292,33 @@
     document.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === c));
     if (pen.tool === 'eraser') setTool('pen');
   }
+  function setWidth(w) {
+    pen.w = w;
+    document.querySelectorAll('[data-w]').forEach(b => b.classList.toggle('on', +b.dataset.w === w));
+  }
   async function freezeScreen() {
     if (!hasApp || !window.helper.captureScreen) return false;
-    const url = await window.helper.captureScreen();
-    if (!url) { msg('화면을 찍지 못했어요.'); return false; }
-    await new Promise(res => { const img = new Image(); img.onload = () => { shot = img; crop = null; res(); }; img.onerror = res; img.src = url; });
-    return !!shot;
+    // 창이 닫혔다가 다시 열리면 이전 판서에서 요청한 화면을 버린다.
+    const requested = session;
+    const img = new Image();
+    try {
+      const url = await window.helper.captureScreen();
+      if (!url || requested !== session) return false;
+      img.src = url;
+      await img.decode();
+    } catch { return false; }
+    if (requested !== session) return false;
+    shot = img;
+    crop = null;
+    return true;
   }
   async function setBg(m) {
     if (m === 'screen' && bgMode !== 'screen') {
-      if (!(await freezeScreen()) && !shot) { msg('화면을 멈추지 못했어요.'); return; }
+      const requested = session;
+      if (!await freezeScreen()) {
+        if (requested === session) msg('화면을 멈추지 못했어요.');
+        return;
+      }
     }
     bgMode = m;
     document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === m));
@@ -297,31 +327,29 @@
     if (m === 'white' && pen.color === '#ffffff') setColor('#222222');
     drawBg();
   }
-  $('#toolbar').addEventListener('click', e => {
+  toolbar.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.tool) setTool(b.dataset.tool);
     else if (b.dataset.c) setColor(b.dataset.c);
-    else if (b.dataset.w) {
-      pen.w = +b.dataset.w;
-      document.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === b));
-    } else if (b.dataset.bg) setBg(b.dataset.bg);
+    else if (b.dataset.w) setWidth(+b.dataset.w);
+    else if (b.dataset.bg) setBg(b.dataset.bg);
   });
   $('#undo').addEventListener('click', undo);
   $('#clear').addEventListener('click', clearAll);
   $('#close').addEventListener('click', close);
-  $('#toZoom').addEventListener('click', async () => {
-    if (bgMode !== 'screen' || !shot) await freezeScreen();
-    if (!shot) { msg('화면을 찍지 못해서 확대를 쓸 수 없어요.'); return; }
-    setMode('zoom');
-  });
-  $('#moveBar').addEventListener('click', () => $('#toolbar').classList.toggle('top'));
+  $('#toZoom').addEventListener('click', () => switchMode('zoom'));
+  $('#moveBar').addEventListener('click', () => drawControls.classList.toggle('top'));
   $('#save').addEventListener('click', async () => {
+    const requested = session;
     if (bgMode === 'live' && hasApp) {
-      // 투명 상태에서는 아래 화면을 찍어 그림 뒤에 깔기
-      const tb = $('#toolbar'); tb.style.visibility = 'hidden'; ink.style.visibility = 'hidden';
-      await freezeScreen();
-      tb.style.visibility = ''; ink.style.visibility = '';
-      if (shot) { bgMode = 'screen'; document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === 'screen')); drawBg(); }
+      // captureScreen은 도구와 필기가 포함되지 않도록 판서 창 전체를 숨기고 찍는다.
+      if (!await freezeScreen()) {
+        if (requested === session) msg('화면을 찍지 못했어요. 다시 저장해 주세요.');
+        return;
+      }
+      bgMode = 'screen';
+      document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === 'screen'));
+      drawBg();
     }
     const out = document.createElement('canvas');
     out.width = bg.width; out.height = bg.height;
@@ -330,14 +358,26 @@
     const url = out.toDataURL('image/png');
     if (hasApp) {
       const r = await window.helper.saveDrawing(url);
-      if (r && r.ok) msg('그림으로 저장했어요.');
+      if (requested === session && r && r.ok) msg('그림으로 저장했어요.');
     } else {
       const a = document.createElement('a'); a.href = url; a.download = '판서.png'; a.click();
     }
   });
 
   // ---------- 모드 ----------
+  async function switchMode(m) {
+    if (m === 'zoom' && (bgMode !== 'screen' || !shot) && mode !== 'zoom') {
+      const requested = session;
+      if (!await freezeScreen()) {
+        if (requested === session) msg('화면을 찍지 못해서 확대를 쓸 수 없어요.');
+        return;
+      }
+    }
+    setMode(m);
+  }
   function setMode(m) {
+    cancelAnimationFrame(Z.raf);
+    setToolsOpen(false);
     if (m === 'zoom' && !shot) m = 'draw';
     if (m === 'draw' && mode === 'zoom') {
       // 확대한 그대로 멈추고 판서
@@ -345,7 +385,11 @@
       bgMode = 'screen';
       document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === 'screen'));
     }
-    if (m === 'zoom') { crop = null; }
+    if (m === 'zoom') {
+      crop = null;
+      Z.level = Z.target = INITIAL_ZOOM;
+      $('#zoomHud').classList.remove('dim');
+    }
     mode = m;
     document.body.classList.toggle('mode-zoom', m === 'zoom');
     document.body.classList.toggle('mode-draw', m === 'draw');
@@ -365,6 +409,11 @@
     if (e.key === 'Escape') { close(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (mode === 'draw') undo(); return; }
     if (e.key.toLowerCase() === 'd' && mode === 'zoom') { setMode('draw'); return; }
+    if (mode === 'draw' && e.code === 'KeyT' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) {
+      setToolsOpen(toolbar.hidden);
+      toolsToggle.focus();
+      return;
+    }
     if (mode === 'draw' && !e.ctrlKey) {
       const tools = ['pen', 'hl', 'line', 'arrow', 'rect', 'ellipse', 'eraser'];
       const n = parseInt(e.key, 10);
@@ -374,13 +423,21 @@
 
   // ---------- 시작 ----------
   function resetAll() {
+    session++;
+    cancelAnimationFrame(Z.raf);
+    clearTimeout(msg.t);
+    $('#msg').classList.remove('show');
     mode = null;
+    document.body.classList.remove('mode-zoom', 'mode-draw');
     actions.length = 0; current = null;
     shot = null; crop = null;
-    Z.level = 2; Z.target = 2;
+    setTool('pen');
+    setColor(COLORS[0]);
+    setWidth(1);
     bgMode = 'live';
     document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === 'live'));
-    $('#toolbar').classList.remove('top');
+    setToolsOpen(false);
+    drawControls.classList.remove('top');
     clearLive();
   }
   function start(data) {
@@ -393,19 +450,17 @@
       setMode(data.mode);
     };
     if (data.image) {
+      const startingSession = session;
       const img = new Image();
-      img.onload = () => { shot = img; go(); };
-      img.onerror = () => { shot = null; go(); };
+      img.onload = () => { if (session === startingSession) { shot = img; go(); } };
+      img.onerror = () => { if (session === startingSession) go(); };
       img.src = data.image;
     } else go();
   }
 
   if (hasApp) {
     window.helper.onOverlayInit(start);
-    window.helper.onOverlayMode(async m => {
-      if (m === 'zoom' && !shot) await freezeScreen();
-      setMode(m);
-    });
+    window.helper.onOverlayMode(switchMode);
     window.helper.onOverlayHidden(() => { resetAll(); redrawInk(); clearBg(); });
   } else {
     // 브라우저에서 미리 보기용: ?img=주소&mode=draw

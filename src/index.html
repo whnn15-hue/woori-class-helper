@@ -17,15 +17,14 @@
         <div class="brand-sub" id="brandSub">학생 0명</div>
       </div>
     </div>
-    <button class="nav-btn" data-tab="today"><span class="ico">📢</span>오늘의 안내판</button>
-    <button class="nav-btn" data-tab="signal"><span class="ico">🚦</span>수업 신호</button>
-    <button class="nav-btn" data-tab="praise"><span class="ico">⭐</span>칭찬 점수판</button>
+    <button class="nav-btn" data-tab="memo"><span class="ico">📝</span>메모장</button>
+    <button class="nav-btn" data-tab="noise"><span class="ico">🎙️</span>소음 측정기</button>
+    <button class="nav-btn" data-tab="warmth"><span class="ico">🌡️</span>학급 온도계</button>
     <button class="nav-btn active" data-tab="seats"><span class="ico">🪑</span>자리 바꾸기</button>
     <button class="nav-btn" data-tab="pick"><span class="ico">🎲</span>랜덤 뽑기</button>
     <button class="nav-btn" data-tab="timer"><span class="ico">⏰</span>타이머</button>
     <button class="nav-btn" data-tab="clean"><span class="ico">🧹</span>청소 당번</button>
-    <button class="nav-btn" data-tab="roles"><span class="ico">🙋</span>역할 배정</button>
-    <button class="nav-btn" data-tab="submit"><span class="ico">✅</span>제출 확인판</button>
+    <button class="nav-btn" data-tab="submit"><span class="ico">✅</span>다 했니?</button>
     <button class="nav-btn" data-tab="roster"><span class="ico">📋</span>학생 명단</button>
     <button class="nav-btn" data-tab="board"><span class="ico">🖍️</span>판서·확대</button>
     <div class="side-foot">
@@ -37,282 +36,101 @@
 
   <main class="content">
 
-    <!-- 오늘의 안내판 -->
-    <section class="tab" id="tab-today">
+    <section class="tab" id="tab-memo">
       <header class="tab-head">
-        <div>
-          <h1>오늘의 안내판</h1>
-          <p class="hint">TV나 전자칠판에 띄워 두세요. 시간표는 요일에 맞춰 자동으로 바뀌고, 지금 몇 교시인지 알려 줘요.</p>
-        </div>
+        <div><h1>메모장</h1></div>
         <div class="head-actions">
-          <div class="seg" id="todayScene" title="안내판 장면 (자동이면 시간에 맞춰 바뀌어요)">
-            <button data-sc="auto">자동</button><button data-sc="morning">아침</button><button data-sc="normal">수업</button><button data-sc="home">하교</button>
-          </div>
-          <button class="btn ghost" id="todaySetupBtn">🗓️ 시간표 설정</button>
-          <button class="btn ghost" id="todayMoreBtn">⚙️ 안내판 설정</button>
-          <button class="btn ghost" id="todayWeekPrint" title="고르고 있는 날짜의 주를 주간학습안내로 인쇄해요">🖨️ 주간학습안내</button>
-          <button class="btn primary big" id="todayFull">⛶ 크게 보기</button>
+          <button class="btn" id="memoClear">비우기</button>
+          <button class="btn primary" data-full="memoSheet">크게 보기</button>
         </div>
       </header>
-
-      <div class="today-setup hidden" id="todaySetup">
-        <div class="setup-cols">
-          <div>
-            <h3>요일별 시간표</h3>
-            <div class="hint">과목을 적은 교시만 안내판에 나와요.</div>
-            <div id="ttGrid"></div>
+      <div class="memo-sheet" id="memoSheet">
+        <div class="memo-tools">
+          <div class="seg" id="memoPaper" aria-label="배경">
+            <button data-paper="plain">종이</button>
+            <button data-paper="chalk">칠판</button>
           </div>
-          <div>
-            <h3>교시 시간</h3>
-            <div id="periodTimes"></div>
-            <label class="field lunch-field">점심시간 <select id="lunchAfter"></select> 교시 뒤,
-              <input type="time" id="lunchStart"> ~ <input type="time" id="lunchEnd"></label>
+          <div class="font-tools">
+            <button id="memoMinus" title="글자 작게 (Ctrl −)" aria-label="글자 작게">−</button>
+            <output id="memoSize" aria-label="글자 크기"></output>
+            <button id="memoPlus" title="글자 크게 (Ctrl +)" aria-label="글자 크게">+</button>
           </div>
+          <button class="btn exit-full" data-exit>닫기</button>
         </div>
-        <div class="row-gap"><button class="btn primary" id="todaySetupDone">설정 끝</button></div>
+        <textarea id="memoText" aria-label="학급 메모" placeholder="메모를 입력하세요" spellcheck="false"></textarea>
       </div>
+    </section>
 
-      <div class="today-setup hidden" id="todayMore">
-        <div class="setup-cols">
-          <div>
-            <h3>🌅 아침에 할 일</h3>
-            <div class="hint">아침 장면에 나와요. 한 줄에 하나씩.</div>
-            <textarea id="tmTodo" rows="5" placeholder="손 씻기&#10;알림장 내기&#10;아침 독서"></textarea>
-            <h3>📅 행사 (디데이)</h3>
-            <div class="hint">60일 안에 있는 행사가 안내판에 디데이로 나와요.</div>
-            <div id="tmEvents"></div>
-            <button class="btn ghost" id="tmEventAdd">＋ 행사 넣기</button>
-            <h3>🔔 시각 알람</h3>
-            <div class="hint">평일 정해진 시각에 어느 화면에서든 크게 알려 줘요.</div>
-            <div id="tmAlarms"></div>
-            <button class="btn ghost" id="tmAlarmAdd">＋ 알람 넣기</button>
+    <section class="tab" id="tab-noise">
+      <header class="tab-head">
+        <div><h1>소음 측정기</h1></div>
+        <div class="head-actions">
+          <button class="btn" data-full="sgNoise">크게 보기</button>
+        </div>
+      </header>
+      <div class="meter-stage" id="sgNoise">
+        <div class="meter-display">
+          <div class="meter-status">
+            <span id="nzFace" aria-hidden="true">🎙️</span>
+            <b id="nzLabel">측정 대기 중</b>
           </div>
-          <div>
-            <h3>🍚 급식</h3>
-            <div class="hint" id="mealSchool"></div>
-            <div class="row-gap">
-              <input type="text" id="mealSchoolName" placeholder="학교 이름 (예: 우리초등학교)" maxlength="30">
-              <button class="btn ghost" id="mealSearch">학교 찾기</button>
-              <button class="btn ghost" id="mealFetch">급식 다시 가져오기</button>
-            </div>
-            <div id="mealResults" class="chip-row"></div>
-            <label class="check"><input type="checkbox" id="mealShow"> 안내판에 오늘 급식 보이기</label>
-            <div class="hint" id="mealCount"></div>
-            <details>
-              <summary>인터넷으로 못 가져올 때: 붙여 넣기</summary>
-              <div class="hint">줄마다 날짜를 적어 주세요. 예) 12/9 잡곡밥, 미역국, 불고기</div>
-              <textarea id="mealPaste" rows="5" placeholder="12/9 잡곡밥, 미역국, 불고기&#10;12/10 카레라이스, 깍두기"></textarea>
-              <button class="btn ghost" id="mealPasteApply">붙여 넣은 급식 넣기</button>
-            </details>
-            <details>
-              <summary>나이스 인증키 (없어도 돼요)</summary>
-              <div class="hint">open.neis.go.kr 에서 받은 키가 있으면 한 번에 더 빨리 가져와요.</div>
-              <input type="text" id="mealKey" placeholder="인증키" maxlength="64">
-            </details>
+          <div id="nzGauge" role="meter" aria-label="소리 크기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="nzFill"></div>
+            <div id="nzLimit"></div>
+          </div>
+          <div class="noise-stats">
+            <div>조용히 유지<b id="nzQuiet">0초</b></div>
+            <div>오늘 최고<b id="nzBest">0초</b></div>
+            <div>알림 횟수<b id="nzCount">0회</b></div>
           </div>
         </div>
-        <div class="row-gap"><button class="btn primary" id="todayMoreDone">설정 끝</button></div>
-      </div>
-
-      <div class="today-body">
-        <div class="today-board" id="todayBoard">
-          <div class="tb-top">
-            <div class="tb-date" id="tbDate"></div>
-            <div class="tb-now" id="tbNow"></div>
-            <div class="tb-clock" id="tbClock"></div>
-          </div>
-          <div class="tb-extra hidden" id="tbExtra"></div>
-          <div class="tb-scene tb-morning" id="tbMorning">
-            <div class="tb-col">
-              <div class="tb-h">🌅 아침에 할 일</div>
-              <ul class="tb-bullets" id="tbMorningTodo"></ul>
-            </div>
-            <div class="tb-col">
-              <div class="tb-h">🙋 오늘의 1인 1역</div>
-              <ul class="tb-bullets tb-roles" id="tbMorningRoles"></ul>
-            </div>
-          </div>
-          <div class="tb-scene tb-home" id="tbHome">
-            <div class="tb-home-title">🏠 오늘도 수고했어요! 다음 날 <b id="tbHomeDay"></b></div>
-            <div class="tb-col">
-              <div class="tb-h">🎒 챙길 준비물</div>
-              <ul class="tb-bullets" id="tbHomeItems"></ul>
-            </div>
-            <div class="tb-col">
-              <div class="tb-h">📌 꼭 기억해요</div>
-              <ul class="tb-bullets" id="tbHomeNotices"></ul>
-            </div>
-          </div>
-          <div class="tb-main">
-            <div class="tb-col tb-tt">
-              <div class="tb-h">오늘 시간표</div>
-              <ol class="tb-list" id="tbTimetable"></ol>
-            </div>
-            <div class="tb-col">
-              <div class="tb-block">
-                <div class="tb-h">🎒 준비물</div>
-                <ul class="tb-bullets" id="tbItems"></ul>
-              </div>
-              <div class="tb-block">
-                <div class="tb-h">📌 알림</div>
-                <ul class="tb-bullets" id="tbNotices"></ul>
-              </div>
-            </div>
-          </div>
-          <div class="tb-quote" id="tbQuote"></div>
-          <button class="tb-exit" id="todayExit" title="크게 보기 끝내기 (Esc)">✕</button>
-        </div>
-
-        <div class="today-edit">
-          <div class="te-date">
-            <button class="btn ghost" id="todayPrev" aria-label="전날">◀</button>
-            <b id="todayEditDate"></b>
-            <button class="btn ghost" id="todayNext" aria-label="다음 날">▶</button>
-            <button class="btn ghost" id="todayToday">오늘</button>
-          </div>
-          <label class="te-label" for="todayItems">🎒 준비물 <span>(한 줄에 하나씩)</span></label>
-          <textarea id="todayItems" rows="4" placeholder="색연필&#10;리코더"></textarea>
-          <label class="te-label" for="todayNotices">📌 알림 <span>(한 줄에 하나씩)</span></label>
-          <textarea id="todayNotices" rows="5" placeholder="3교시 강당에서 안전 교육&#10;우유 꼭 마시기"></textarea>
-          <label class="te-label" for="todayQuote">💬 오늘의 한마디</label>
-          <input type="text" id="todayQuote" maxlength="80" placeholder="오늘도 서로 친절하게!">
-          <button class="btn ghost" id="todayCopyPrev">어제 쓴 내용 가져오기</button>
+        <div class="meter-controls">
+          <button class="btn primary big" id="nzStart">측정 시작</button>
+          <label class="noise-limit">소리 기준 <input type="range" id="nzThreshold" min="20" max="100"><output id="nzValue"></output></label>
+          <button class="btn" id="nzCalib">자동 맞춤</button>
+          <label class="check"><input type="checkbox" id="nzBell">알림음</label>
+          <button class="btn exit-full" data-exit>닫기</button>
         </div>
       </div>
     </section>
 
-    <!-- 수업 신호 -->
-    <section class="tab" id="tab-signal">
+    <section class="tab" id="tab-warmth">
       <header class="tab-head">
-        <div>
-          <h1>수업 신호</h1>
-          <p class="hint">말하지 않아도 지금 어떻게 활동할지 알려 줘요. 화면 속 신호를 눌러 바꾸세요. 키보드 1~5는 활동, R·Y·G는 신호등이에요.</p>
-        </div>
+        <div><h1>학급 온도계</h1></div>
         <div class="head-actions">
-          <label class="check"><input type="checkbox" id="sgShowAct" checked> 활동 신호</label>
-          <label class="check"><input type="checkbox" id="sgShowLight" checked> 신호등</label>
-          <label class="check"><input type="checkbox" id="sgShowNoise" checked> 소음 측정기</label>
-          <button class="btn primary big" id="sgFull">⛶ 크게 보기</button>
+          <button class="btn" id="heatReset">초기화</button>
+          <button class="btn" id="heatEdit" aria-expanded="false" aria-controls="heatSettings">목표 설정</button>
+          <button class="btn primary" data-full="heatStage">크게 보기</button>
         </div>
       </header>
-
-      <div class="sg-stage" id="sgStage">
-        <div class="sg-act" id="sgAct">
-          <div class="sg-act-main" id="sgActMain"></div>
-          <div class="sg-act-pick" id="sgActPick"></div>
-          <div class="sg-act-timer" id="sgTimer">
-            <span class="hint">⏱ 활동 시간</span>
-            <button class="btn ghost" data-min="3">3분</button><button class="btn ghost" data-min="5">5분</button>
-            <button class="btn ghost" data-min="10">10분</button><button class="btn ghost" data-min="0">끄기</button>
-          </div>
-          <div class="act-pie hidden" id="sgPie"><span id="sgPieText"></span></div>
+      <form id="heatSettings" class="hidden">
+        <label class="field">목표 온도 <input type="number" id="heatTarget" min="1" max="9999" required>°C</label>
+        <label class="field">우리 반 약속 <input type="text" id="heatReward" maxlength="60" placeholder="예) 운동장에서 함께 놀기"></label>
+        <button class="btn primary" type="submit">저장</button>
+        <button class="btn" id="heatCancel" type="button">취소</button>
+      </form>
+      <div id="heatStage" class="heat-stage">
+        <div class="heat-sky" aria-hidden="true">
+          <span class="heat-sun"></span>
+          <span class="heat-cloud"></span>
         </div>
-        <div class="sg-side">
-          <div class="sg-light" id="sgLight">
-            <button class="lamp red" data-lamp="red"><span></span><i>멈춤</i></button>
-            <button class="lamp yellow" data-lamp="yellow"><span></span><i>준비</i></button>
-            <button class="lamp green" data-lamp="green"><span></span><i>시작</i></button>
+        <div class="heat-content">
+          <div class="heat-scale" aria-hidden="true">
+            <div class="heat-tube"><div class="heat-liquid"></div></div>
+            <div class="heat-bulb"><span></span></div>
           </div>
-          <div class="sg-noise" id="sgNoise">
-            <div class="nz-head"><span class="nz-face" id="nzFace">🎤</span><b id="nzLabel">소음 측정기</b></div>
-            <div class="nz-gauge" id="nzGauge">
-              <div class="nz-fill" id="nzFill"></div>
-              <div class="nz-limit" id="nzLimit"><span>한계</span></div>
+          <div class="heat-info">
+            <div class="heat-goal" id="heatGoal"></div>
+            <div id="heatValue" aria-live="polite"><b id="heatNumber"></b><span>°C</span></div>
+            <div id="heatPromise"></div>
+            <div class="heat-actions">
+              <button data-heat="-1" aria-label="1도 내리기">−1°</button>
+              <button data-heat="1" aria-label="1도 올리기">+1°</button>
+              <button data-heat="5" aria-label="5도 올리기">+5°</button>
             </div>
-            <div class="nz-ctrl">
-              <button class="btn primary" id="nzStart">🎤 측정 시작</button>
-              <label class="nz-slider" title="활동마다 따로 정해져요">한계 <input type="range" id="nzThreshold" min="20" max="100" value="70"></label>
-              <label class="check"><input type="checkbox" id="nzBell" checked> 종</label>
-              <button class="btn ghost" id="nzCalib" title="조용할 때 누르면 3초 동안 재서 한계를 맞춰요">🎚️ 조용할 때 맞추기</button>
-            </div>
-            <div class="nz-count" id="nzCount"></div>
-            <div class="nz-quiet" id="nzQuiet"></div>
-            <div class="nz-note">🔒 녹음하지 않아요. 소리 크기만 재고 아무것도 저장하지 않아요.</div>
           </div>
         </div>
-        <button class="tb-exit sg-exit" id="sgExit" title="크게 보기 끝내기 (Esc)">✕</button>
-      </div>
-    </section>
-
-    <!-- 칭찬 점수판 -->
-    <section class="tab" id="tab-praise">
-      <header class="tab-head">
-        <div>
-          <h1>칭찬 점수판</h1>
-          <p class="hint">카드를 누르면 +1점이에요. 모은 점수는 모두 우리 반 목표에 더해져요. 크게 보기에서는 학급 목표와 모둠 점수만 보여요.</p>
-        </div>
-        <div class="head-actions">
-          <div class="seg" id="prMode">
-            <button data-mode="student" class="on">학생별</button>
-            <button data-mode="group">모둠별</button>
-          </div>
-          <select class="sel" id="prSort" title="보기 순서">
-            <option value="no">번호순</option>
-            <option value="score">점수순</option>
-          </select>
-          <button class="btn ghost" id="prSetupBtn">⚙️ 설정</button>
-          <button class="btn primary big" id="prFull">⛶ 크게 보기</button>
-        </div>
-      </header>
-
-      <div class="pr-setup hidden" id="prSetup">
-        <div class="setup-cols">
-          <div class="pr-setup-col">
-            <h3>🏆 우리 반 목표</h3>
-            <label class="field">목표 점수 <input type="number" id="prGoalTarget" min="5" max="9999" step="5"></label>
-            <label class="field">달성하면 <input type="text" id="prGoalReward" maxlength="30" placeholder="예: 영화 보기"></label>
-            <button class="btn ghost" id="prGoalReset">목표 점수 처음부터 다시</button>
-            <div class="hint">단계 목표 (적으면 위 목표 대신 써요). 한 줄에 "점수 보상"</div>
-            <textarea id="prStages" rows="3" placeholder="50 자리 바꾸기 미리 하기&#10;100 영화 보기&#10;200 학급 파티"></textarea>
-          </div>
-          <div class="pr-setup-col">
-            <h3>💬 칭찬 이유</h3>
-            <div class="hint">쉼표로 나눠 적어요.</div>
-            <input type="text" class="wide-in" id="prReasonsIn" maxlength="100">
-          </div>
-          <div class="pr-setup-col">
-            <h3>👥 모둠</h3>
-            <label class="field">모둠 수 <select id="prGroupCount"></select></label>
-            <button class="btn ghost" id="prGroupRandom">🎲 무작위로 모둠 나누기</button>
-            <div class="hint">아래에서 학생마다 모둠을 고를 수 있어요.</div>
-          </div>
-          <div class="pr-setup-col">
-            <h3>🖥️ 큰 화면</h3>
-            <label class="check"><input type="checkbox" id="prCoop"> 크게 보기에서는 학급 목표와 모둠 점수만 보여 주기</label>
-            <div class="hint">개인 점수는 선생님 화면에서만 보여요. 모둠을 나누지 않았으면 학급 목표만 크게 보여요.</div>
-            <label class="check"><input type="checkbox" id="prShowMinus"> − 단추 쓰기 (선생님 화면에서만)</label>
-            <label class="check"><input type="checkbox" id="prReasonPop"> 칭찬 이유를 고르고 주면 칭찬 문장 크게 띄우기</label>
-          </div>
-          <div class="pr-setup-col">
-            <h3>🧹 초기화</h3>
-            <button class="btn ghost" id="prResetStudents">학생 점수 모두 0으로</button>
-            <button class="btn ghost" id="prResetGroups">모둠 점수 모두 0으로</button>
-          </div>
-        </div>
-        <div class="pr-member" id="prMember"></div>
-        <h3>📊 칭찬 현황 (선생님만 보세요)</h3>
-        <div class="hint">점수가 적은 학생부터 보여요. 요즘 칭찬을 못 받은 학생을 챙겨 주세요.</div>
-        <div class="pr-status" id="prStatus"></div>
-        <div class="row-gap"><button class="btn primary" id="prSetupDone">설정 끝</button></div>
-      </div>
-
-      <div class="pr-bar">
-        <div class="pr-reasons" id="prReasons"></div>
-        <div class="row-gap">
-          <button class="btn ghost" id="prAllPlus">🙌 모두 +1</button>
-          <button class="btn ghost" id="prUndo">↶ 되돌리기</button>
-        </div>
-      </div>
-
-      <div class="pr-stage" id="prStage">
-        <div class="pr-goal" id="prGoal">
-          <div class="pr-goal-text"><b>🏆 우리 반 목표</b> <span id="prGoalNum"></span> <em id="prGoalReward2"></em></div>
-          <div class="pr-goal-track"><div class="pr-goal-fill" id="prGoalFill"></div></div>
-        </div>
-        <div class="pr-grid" id="prGrid"></div>
-        <div class="pr-pop hidden" id="prPop"></div>
-        <div class="pr-log" id="prLog"></div>
-        <button class="tb-exit pr-exit" id="prExit" title="크게 보기 끝내기 (Esc)">✕</button>
+        <button class="btn exit-full" data-exit>닫기</button>
       </div>
     </section>
 
@@ -321,14 +139,14 @@
       <header class="tab-head">
         <div>
           <h1>자리 바꾸기</h1>
-          <p class="hint">'한 명씩 앉히기'를 누르면 학생들이 칠판 앞에 줄을 서요. '다음'(또는 스페이스바)을 누를 때마다 한 명씩 걸어가 앉아요.</p>
         </div>
         <div class="head-actions">
-          <button class="btn ghost" id="seatEditBtn">🛠️ 자리 배치</button>
+          <button class="btn ghost" id="seatEditBtn">자리 배치</button>
           <button class="btn ghost" id="seatFull">⛶ 크게 보기</button>
-          <button class="btn ghost" id="seatView">교사 시점으로 보기</button>
-          <button class="btn ghost" id="seatAllAtOnce">⚡ 한 번에 바꾸기</button>
-          <button class="btn primary big" id="seatShuffle">🎲 한 명씩 앉히기</button>
+          <button class="btn ghost" id="seatView">교사 시점</button>
+          <label class="seat-camera">회전 <input type="range" id="seatCamera" min="-15" max="15" value="-5" aria-label="교실 회전 각도"></label>
+          <button class="btn ghost" id="seatAllAtOnce">한 번에 바꾸기</button>
+          <button class="btn primary big" id="seatShuffle">한 명씩 앉히기</button>
         </div>
       </header>
 
@@ -347,25 +165,12 @@
           <button class="btn ghost" id="seatClearAll">모두 비우기</button>
         </div>
         <div class="se-group">
-          <div class="seg" id="seatEditMode">
-            <button data-em="desk" class="on">🪑 책상 놓기</button>
-            <button data-em="duty">🧹 청소·역할 붙이기</button>
-          </div>
           <label class="check"><input type="checkbox" id="seatKeepOrder"> 모양을 바꿀 때 앉은 순서 그대로</label>
           <button class="btn ghost" id="seatRulesBtn">🔒 자리 조건</button>
         </div>
         <div class="se-group">
           <span class="hint" id="seatEditInfo">칸을 누르면 책상을 놓거나 뺄 수 있어요.</span>
           <button class="btn primary" id="seatEditDone">배치 끝</button>
-        </div>
-        <div class="se-duty hidden" id="seatDutyBar">
-          <div class="se-duty-list" id="seatDutyList"></div>
-          <div class="se-group">
-            <input type="text" id="seatDutyNew" maxlength="16" placeholder="새 청소 구역·역할">
-            <button class="btn ghost" id="seatDutyAdd">＋ 추가</button>
-            <button class="btn ghost" id="seatDutyRemove">고른 것 목록에서 지우기</button>
-            <button class="btn ghost" id="seatDutyClear">책상에서 모두 떼기</button>
-          </div>
         </div>
       </div>
 
@@ -398,7 +203,7 @@
       <div class="seat3d-wrap" id="seatWrap">
         <div class="seat3d-stage" id="seatStage">
           <div class="room" id="seatRoom">
-            <div class="class-wall"><div class="board3d">칠판</div></div>
+            <canvas id="classroomCanvas" aria-hidden="true"></canvas>
             <div class="room-floor" id="seatFloor"></div>
           </div>
         </div>
@@ -429,38 +234,31 @@
       <header class="tab-head">
         <div>
           <h1>랜덤 뽑기</h1>
-          <p class="hint">발표자, 모둠장, 심부름 당번을 공정하게 뽑아요.</p>
         </div>
         <div class="head-actions">
+          <div class="seg" id="pickGender" role="group" aria-label="뽑기 대상">
+            <button data-gender="all">전체</button>
+            <button data-gender="male">남학생</button>
+            <button data-gender="female">여학생</button>
+          </div>
           <div class="stepper">
             <button class="btn ghost" id="pickMinus" aria-label="뽑을 인원 줄이기">−</button>
-            <span id="pickCount">1</span>명
+            <span><b id="pickCount">1</b>명</span>
             <button class="btn ghost" id="pickPlus" aria-label="뽑을 인원 늘리기">＋</button>
           </div>
-          <div class="seg" id="pickUnit" title="누구를 뽑을까요">
-            <button data-u="student">학생</button><button data-u="group">모둠</button>
-          </div>
-          <div class="seg" id="pickView" title="뽑는 모양">
-            <button data-v="slot">🎰 슬롯</button><button data-v="wheel">🎡 돌림판</button>
-          </div>
-          <label class="check"><input type="checkbox" id="pickNumOnly"> 번호만 보이기</label>
-          <label class="check"><input type="checkbox" id="pickExcludeAbsent" checked> 결석생 빼기</label>
-          <label class="check"><input type="checkbox" id="pickNoRepeat"> 이미 뽑힌 학생 빼기</label>
-          <button class="btn primary big" id="pickGo">🎲 뽑기</button>
+          <label class="check"><input type="checkbox" id="pickExcludeAbsent" checked> 결석 제외</label>
+          <label class="check"><input type="checkbox" id="pickNoRepeat"> 중복 방지</label>
+          <label class="check"><input type="checkbox" id="pickNumOnly"> 번호만</label>
+          <label class="check"><input type="checkbox" id="pickSound" checked> 소리</label>
+          <button class="btn primary big" id="pickGo">뽑기</button>
         </div>
       </header>
-      <div class="slot-area" id="slotArea"></div>
-      <div class="wheel-area hidden" id="wheelArea">
-        <div class="wheel-dial"><div class="wheel-pin" aria-hidden="true">▼</div>
-        <div class="wheel" id="wheel"></div>
-        </div>
-        <ol class="wheel-key" id="wheelKey" aria-label="돌림판 칸 순서"></ol>
-        <div class="wheel-result" id="wheelResult" aria-live="polite"></div>
-      </div>
+      <ol id="pickGrid" class="pick-grid" aria-label="전체 학생"></ol>
+      <div id="pickResult" class="pick-result" role="status" aria-label="이번에 뽑힌 학생"></div>
       <div class="pick-foot">
-        <div class="hint" id="pickInfo"></div>
+        <strong id="pickInfo"></strong>
         <div class="picked-log" id="pickedLog"></div>
-        <button class="btn ghost" id="pickReset">뽑힌 기록 지우기</button>
+        <button class="btn ghost" id="pickReset">기록 지우기</button>
       </div>
     </section>
 
@@ -469,7 +267,6 @@
       <header class="tab-head">
         <div>
           <h1>타이머</h1>
-          <p class="hint">시간이 끝나면 소리로 알려 줘요. 작은 창으로 띄워 두고 다른 화면을 볼 수도 있어요.</p>
         </div>
         <div class="head-actions">
           <button class="btn ghost" id="timerMini">🗗 작은 창으로</button>
@@ -510,16 +307,11 @@
       <header class="tab-head">
         <div>
           <h1>청소 당번</h1>
-          <p class="hint">요일별로 한 달 당번을 정하거나, 자리 바꾸기에서 책상마다 붙인 청소 구역을 그대로 쓸 수 있어요.</p>
         </div>
         <div class="head-actions">
-          <div class="seg" id="cleanMode">
-            <button data-cm="week" class="on">📅 요일별 자동 배정</button>
-            <button data-cm="seat">🪑 자리마다 구역</button>
-          </div>
-          <label class="field clean-week-only">달 <input type="month" id="cleanMonth"></label>
-          <button class="btn ghost clean-week-only" id="cleanAreasBtn">구역 설정</button>
-          <button class="btn primary big clean-week-only" id="cleanMake">🧹 배정하기</button>
+          <label class="field">달 <input type="month" id="cleanMonth"></label>
+          <button class="btn ghost" id="cleanAreasBtn">구역 설정</button>
+          <button class="btn primary big" id="cleanMake">🧹 배정하기</button>
           <button class="btn ghost" id="cleanPrint">🖨️ 인쇄</button>
         </div>
       </header>
@@ -541,7 +333,6 @@
       <header class="tab-head">
         <div>
           <h1>학생 명단</h1>
-          <p class="hint">이름을 누르면 고칠 수 있어요. 출석 단추를 누를 때마다 결석 → 지각 → 조퇴 → 체험학습으로 바뀌고, 다음 날이 되면 저절로 지워져요.</p>
         </div>
         <div class="head-actions">
           <button class="btn ghost" id="rosterPasteBtn">📋 한꺼번에 넣기</button>
@@ -550,7 +341,7 @@
         </div>
       </header>
       <div class="paste-box hidden" id="rosterPaste">
-        <div class="hint">한 줄에 한 명씩 붙여 넣으세요. 엑셀에서 번호·이름·생일 칸을 그대로 복사해도 돼요. 예) "1 가상학생 3/15". <b>지금 명단을 모두 바꿉니다.</b></div>
+        <div class="hint">한 줄에 한 명씩, 번호·이름·생일·성별 순으로 붙여 넣으세요. 이름만 넣어도 됩니다. 예) 1 학생가 3/15 남 <b>지금 명단을 모두 바꿉니다.</b></div>
         <textarea id="rosterPasteText" aria-label="새 명단" rows="10" placeholder="학생가&#10;학생나&#10;학생다"></textarea>
         <div class="row-gap">
           <button class="btn ghost" id="rosterPasteCancel">취소</button>
@@ -564,87 +355,53 @@
       </div>
       <div class="roster-grid" id="rosterGrid"></div>
       <div class="roster-danger">
-        <button class="btn ghost" id="rosterNewYear" title="학생과 기록을 지우고 시간표·역할 목록·청소 구역 같은 설정은 남겨요">🌱 새 학년 시작</button>
+        <button class="btn ghost" id="rosterNewYear" title="명단과 기록을 지우고 책상 배치와 청소 구역 등 설정을 유지합니다">🌱 새 학년 시작</button>
         <button class="btn ghost danger" id="rosterWipe" title="이 컴퓨터에서 학생 이름과 모든 기록을 지워요">🗑️ 모든 학생 자료 지우기</button>
-      </div>
-    </section>
-
-    <!-- 판서·확대 -->
-    <section class="tab" id="tab-roles">
-      <header class="tab-head">
-        <div>
-          <h1>역할 배정</h1>
-          <p class="hint">1인 1역을 정해요. 바꾸기 전에 미리 보고, 마음에 들면 정해요. 정한 역할은 안내판 아침 화면에도 보여요.</p>
-        </div>
-        <div class="head-actions">
-          <div class="seg" id="roleMethod">
-            <button data-m="rotate" class="on">🔁 한 칸씩 돌리기</button>
-            <button data-m="shuffle">🎲 섞기</button>
-            <button data-m="order">🔢 번호 순서대로</button>
-          </div>
-          <label class="field">바꾸는 때 <select class="sel" id="rolePeriod">
-            <option value="week">매주</option><option value="twoweek">2주마다</option><option value="month">매달</option><option value="semester">한 학기마다</option>
-          </select></label>
-          <button class="btn ghost" id="roleJobsBtn">역할 목록</button>
-          <button class="btn primary big" id="roleMake">✨ 새로 정하기</button>
-        </div>
-      </header>
-      <div class="clean-areas hidden" id="roleJobs">
-        <div class="hint">역할 이름과 인원을 정하세요. 역할 칸이 학생보다 적으면 역할이 없는 학생이 생겨요.</div>
-        <div id="roleJobList"></div>
-        <div class="row-gap">
-          <button class="btn ghost" id="roleJobAdd">＋ 역할 추가</button>
-          <button class="btn primary" id="roleJobsDone">목록 끝</button>
-        </div>
-      </div>
-      <div class="role-preview hidden" id="rolePreviewBar">
-        <b>미리 보기예요.</b> 마음에 들면 정하기를 눌러요.
-        <button class="btn primary" id="roleApply">이대로 정하기</button>
-        <button class="btn ghost" id="roleAgain">다시 섞기</button>
-        <button class="btn ghost" id="roleCancel">그만두기</button>
-      </div>
-      <div class="role-stage" id="roleStage">
-        <div class="role-grid" id="roleGrid"></div>
-      </div>
-      <div class="hint" id="roleFree"></div>
-      <div class="seat-foot">
-        <div class="hint" id="roleInfo"></div>
-        <div class="row-gap">
-          <label class="check"><input type="checkbox" id="roleCheck"> 하교 전 완료 표시</label>
-          <button class="btn ghost" id="roleFull">⛶ 크게 보기</button>
-          <button class="btn ghost" id="rolePrint">🖨️ 인쇄</button>
-        </div>
       </div>
     </section>
 
     <section class="tab" id="tab-submit">
       <header class="tab-head">
-        <div>
-          <h1>제출 확인판</h1>
-          <p class="hint">과제나 안내장 회신을 낸 학생 이름을 누르면 도장이 찍혀요. 못 낸 학생만 모아 볼 수 있어요.</p>
-        </div>
+        <div><h1>다 했니?</h1></div>
         <div class="head-actions">
-          <input type="text" class="wide-in" id="subNew" maxlength="30" placeholder="예: 수학 익힘책, 체험학습 동의서">
-          <button class="btn primary big" id="subAdd">＋ 새 확인</button>
+          <input type="text" id="subNew" maxlength="30" aria-label="새 과제 이름" placeholder="과제 이름을 입력하세요">
+          <button class="btn primary" id="subAdd">＋ 과제 추가</button>
         </div>
       </header>
       <div class="sub-body">
-        <aside class="sub-list" id="subList"></aside>
-        <div class="sub-main">
-          <div class="sub-stage" id="subStage">
-            <div class="sub-head"><h2 id="subTitle"></h2><div class="sub-count" id="subCount"></div></div>
-            <div class="sub-grid" id="subGrid"></div>
+        <aside class="sub-tasks" aria-label="과제">
+          <div class="sub-list" id="subList"></div>
+          <button class="btn" id="subCopy">같은 과제 새로 만들기</button>
+          <button class="btn danger" id="subDelete">선택한 과제 삭제</button>
+        </aside>
+        <div class="sub-stage" id="subStage">
+          <div class="sub-head">
+            <h2 id="subTitle"></h2>
+            <div class="sub-count" id="subCount" aria-live="polite"></div>
+            <button class="btn" id="subFull">크게 보기</button>
+            <progress id="subProgress" aria-label="과제 완료율"></progress>
           </div>
-          <div class="seat-foot">
-            <label class="check"><input type="checkbox" id="subMissingOnly"> 못 낸 학생만 보기</label>
-            <div class="row-gap">
-              <button class="btn ghost" id="subAll">모두 냄</button>
-              <button class="btn ghost" id="subClear">표시 지우기</button>
-              <button class="btn ghost" id="subDelete">이 확인 지우기</button>
-              <button class="btn ghost" id="subFull">⛶ 크게 보기</button>
-              <button class="btn ghost" id="subPrint">🖨️ 못 낸 학생 인쇄</button>
-            </div>
+          <div class="sub-actions">
+            <label class="check"><input type="checkbox" id="subMissingOnly"> 남은 학생만</label>
+            <button class="btn" id="subUndo">↶ 되돌리기</button>
+            <button class="btn" id="subAll">출석생 모두 완료</button>
+            <button class="btn" id="subClear">표시 초기화</button>
+            <button class="btn" id="subPrint">남은 명단 인쇄</button>
           </div>
+          <div class="sub-grid" id="subGrid"></div>
+          <div class="sub-quick">
+            <input type="text" id="subNumbers" inputmode="text" aria-label="완료한 학생 번호" placeholder="번호로 한꺼번에 확인  예) 1, 3, 5">
+            <button class="btn" id="subMark">완료 표시</button>
+          </div>
+        </div>
+      </div>
+      <div id="subWelcome" class="hidden">
+        <h2>무엇을 확인할까요?</h2>
+        <div class="row-gap">
+          <button class="btn">알림장</button>
+          <button class="btn">수학 익힘</button>
+          <button class="btn">가정통신문</button>
+          <button class="btn">독서 기록</button>
         </div>
       </div>
     </section>
@@ -653,7 +410,6 @@
       <header class="tab-head">
         <div>
           <h1>판서·확대</h1>
-          <p class="hint">어떤 프로그램을 보고 있든 단축키로 바로 쓸 수 있어요. 우리반 도우미가 켜져 있기만 하면 돼요.</p>
         </div>
       </header>
       <div class="board-cards">
@@ -663,11 +419,11 @@
           <div class="kbd-big sc-keys" data-sc="zoom"><kbd>Ctrl</kbd> + <kbd>1</kbd></div>
           <ul>
             <li>마우스를 움직이면 돋보기가 따라가요</li>
-            <li>마우스 휠로 2배~8배까지 조절</li>
+            <li>마우스 휠로 1.5배~8배 조절</li>
             <li><b>D</b> 키를 누르면 그 자리에서 판서로 바뀌어요</li>
             <li><b>Esc</b> 또는 오른쪽 클릭으로 끝내기</li>
           </ul>
-          <button class="btn primary big" data-overlay="zoom">지금 확대해 보기</button>
+          <button class="btn primary big" data-overlay="zoom">확대 시작</button>
           <div class="sc-status" id="scZoom"></div>
         </div>
         <div class="board-card">
@@ -675,13 +431,13 @@
           <h2>화면 판서</h2>
           <div class="kbd-big sc-keys" data-sc="draw"><kbd>Ctrl</kbd> + <kbd>2</kbd></div>
           <ul>
-            <li>지금 화면 위에 바로 써요. 필요하면 "화면 멈춤"으로 멈출 수 있어요</li>
-            <li>펜·형광펜·직선·화살표·네모·동그라미·지우개</li>
+            <li>오른쪽 아래 펜 버튼, 우클릭 또는 <b>T</b>로 도구 열기</li>
+            <li><b>Esc</b>로 판서 끝내기</li>
             <li>펜으로 쓸 때 <b>Ctrl</b>을 누르고 그리면 네모, <b>Shift</b>를 누르고 그리면 화살표</li>
             <li>흰 화면·칠판으로 바꿔 빈 판서도 가능</li>
             <li><b>Ctrl+Z</b> 되돌리기, 그림으로 저장, 터치펜 지원</li>
           </ul>
-          <button class="btn primary big" data-overlay="draw">지금 판서해 보기</button>
+          <button class="btn primary big" data-overlay="draw">판서 시작</button>
           <div class="sc-status" id="scDraw"></div>
         </div>
       </div>
@@ -768,6 +524,7 @@
 <div class="big-alert hidden" id="bigAlert"><div class="big-alert-inner" id="bigAlertText"></div></div>
 
 <script src="data.js"></script>
+<script src="classroom.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
